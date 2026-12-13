@@ -3,11 +3,32 @@ import { DEFAULT_GUILDS } from '../constants/guildData';
 
 const CACHE_KEY_PREFIX = 'major_guild_cache_';
 const CACHE_TTL_MS = 1000 * 60 * 15; // 15 minutes cache
+const CHAR_CACHE_TTL_MS = 1000 * 60 * 5; // 5 minutes cache
+const FETCH_TIMEOUT_MS = 6000;
+const CHAR_CIRCUIT_COOLDOWN_MS = 1000 * 60 * 3; // 3 minutes cooldown if /v4/character is returning 502/network failures
 
 interface CacheEntry {
   timestamp: number;
   data: TibiaGuildMember[];
   guildName: string;
+}
+
+const characterCache = new Map<string, { timestamp: number; data: TibiaCharacterInfo | null }>();
+let consecutiveCharacterFailures = 0;
+let characterCircuitCooldownUntil = 0;
+let loggedCharacterCooldownWarning = false;
+
+async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function fetchGuildMembers(guildName: string): Promise<TibiaGuildMember[]> {
@@ -30,7 +51,7 @@ export async function fetchGuildMembers(guildName: string): Promise<TibiaGuildMe
   // Fetch from TibiaData API v4
   const apiUrl = `https://api.tibiadata.com/v4/guild/${encodeURIComponent(cleanName)}`;
   try {
-    const response = await fetch(apiUrl, {
+    const response = await fetchWithTimeout(apiUrl, {
       headers: {
         'Accept': 'application/json',
       },
@@ -60,7 +81,7 @@ export async function fetchGuildMembers(guildName: string): Promise<TibiaGuildMe
 
     return members;
   } catch (error) {
-    console.error(`Erro ao consultar API da guilda ${cleanName}:`, error);
+    console.warn(`Aviso ao consultar API da guilda ${cleanName}:`, error);
 
     // Fallback: Check expired cache if available
     try {
@@ -160,7 +181,7 @@ function parseNumeric(val: unknown): number {
   return 0;
 }
 
-function getExpFromLevel(level: number): number {
+export function getExpFromLevel(level: number): number {
   if (level <= 1) return 0;
   return Math.floor((50 / 3) * (Math.pow(level, 3) - 6 * Math.pow(level, 2) + 17 * level - 12));
 }
@@ -168,23 +189,49 @@ function getExpFromLevel(level: number): number {
 export async function fetchCharacter(charName: string): Promise<TibiaCharacterInfo | null> {
   const clean = charName.trim();
   if (!clean) return null;
+
+  const cacheKey = clean.toLowerCase();
+  const cached = characterCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CHAR_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  if (Date.now() < characterCircuitCooldownUntil) {
+    return null;
+  }
+
   const url = `https://api.tibiadata.com/v4/character/${encodeURIComponent(clean)}`;
   try {
-    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    const res = await fetchWithTimeout(url, { headers: { 'Accept': 'application/json' } });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      if (res.status >= 500) {
+        consecutiveCharacterFailures++;
+        if (consecutiveCharacterFailures >= 2) {
+          characterCircuitCooldownUntil = Date.now() + CHAR_CIRCUIT_COOLDOWN_MS;
+          if (!loggedCharacterCooldownWarning) {
+            loggedCharacterCooldownWarning = true;
+            console.warn(`TibiaData /character temporariamente indisponível (HTTP ${res.status}); pausando novas consultas por 3 minutos.`);
+          }
+        }
+      }
+      return null;
     }
+
     const json = await res.json();
     const char = json.character?.character || json.characters?.character || json.character;
     if (!char) {
-      console.warn(`Personagem ${clean} não encontrado na resposta da API.`);
+      characterCache.set(cacheKey, { timestamp: Date.now(), data: null });
       return null;
     }
+
+    consecutiveCharacterFailures = 0;
+    loggedCharacterCooldownWarning = false;
+
     const lvl = parseNumeric(char.level);
     const rawExp = parseNumeric(char.experience ?? char.exp);
     const experience = rawExp > 0 ? rawExp : getExpFromLevel(lvl);
 
-    return {
+    const info: TibiaCharacterInfo = {
       name: char.name || clean,
       level: lvl,
       experience: experience,
@@ -192,8 +239,20 @@ export async function fetchCharacter(charName: string): Promise<TibiaCharacterIn
       world: char.world || '',
       rank: char.guild?.rank || '',
     };
+
+    characterCache.set(cacheKey, { timestamp: Date.now(), data: info });
+    return info;
   } catch (err) {
-    console.error(`Erro ao buscar personagem ${clean}:`, err);
+    consecutiveCharacterFailures++;
+    if (consecutiveCharacterFailures >= 2) {
+      characterCircuitCooldownUntil = Date.now() + CHAR_CIRCUIT_COOLDOWN_MS;
+      if (!loggedCharacterCooldownWarning) {
+        loggedCharacterCooldownWarning = true;
+        console.warn('TibiaData /character inacessível no momento (rede/CORS/502); pausando novas consultas por 3 minutos.', err);
+      }
+    } else {
+      console.warn(`Aviso ao buscar personagem ${clean}:`, err);
+    }
     return null;
   }
 }

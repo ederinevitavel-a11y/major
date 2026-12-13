@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { Reservation, HuntDay, SlotType, UserProfile } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { setReservation, deleteReservation } from '../services/firestoreService';
-import { RANK_METADATA, getCanonicalPlayerName } from '../constants/guildData';
+import {
+  RANK_METADATA,
+  OPEN_EVENT_MAX_SLOTS_PER_DAY,
+  getCanonicalPlayerName,
+} from '../constants/guildData';
 import {
   X,
   Clock,
@@ -15,6 +19,8 @@ import {
   Users,
   Search,
   Trash2,
+  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 
 interface ReservationModalProps {
@@ -24,6 +30,8 @@ interface ReservationModalProps {
   timeSlot: string;
   existingReservation?: Reservation;
   usersList: UserProfile[];
+  reservations?: Reservation[];
+  openEventBookingEnabled?: boolean;
   onClose: () => void;
   hidePartySharing?: boolean;
 }
@@ -35,6 +43,8 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   timeSlot,
   existingReservation,
   usersList,
+  reservations = [],
+  openEventBookingEnabled = false,
   onClose,
   hidePartySharing = false,
 }) => {
@@ -79,8 +89,36 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     )
   );
   const isLeader = userProfile?.rank === 'Leader';
-  const canBookRespawn = isAdmin || isLeader;
+  const isUnlimitedBooker = isAdmin || isLeader;
+  const canBookRespawn = isUnlimitedBooker || Boolean(openEventBookingEnabled);
   const canModify = isAdmin || isOwner;
+
+  const isResOwnedByCurrentUser = (r: Reservation): boolean => {
+    if (!currentUser) return false;
+    if (r.userUid === currentUser.uid) return true;
+    if (r.userUid?.startsWith('fixed-') && userProfile?.charName && r.charName) {
+      const myName = userProfile.charName.trim().toLowerCase();
+      const myCanonical = getCanonicalPlayerName(userProfile.charName).toLowerCase();
+      const resName = r.charName.trim().toLowerCase();
+      const resCanonical = getCanonicalPlayerName(r.charName).toLowerCase();
+      return (
+        resName === myName ||
+        resCanonical === myName ||
+        resName === myCanonical ||
+        resCanonical === myCanonical
+      );
+    }
+    return false;
+  };
+
+  const myDayReservations = reservations.filter(
+    r => r.day === day && isResOwnedByCurrentUser(r)
+  );
+  const hasReachedDailyLimit =
+    !existingReservation &&
+    !isUnlimitedBooker &&
+    Boolean(openEventBookingEnabled) &&
+    myDayReservations.length >= OPEN_EVENT_MAX_SLOTS_PER_DAY;
 
   const matchedOwnerProfile = existingReservation
     ? (!isFixedExisting && existingReservation.userUid
@@ -113,7 +151,11 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     setIsDeleting(true);
     setError(null);
     try {
-      await deleteReservation(existingReservation.id);
+      await deleteReservation(existingReservation.id, {
+        isAdmin,
+        fallbackOwnerUid: currentUser?.uid,
+        fallbackDay: day,
+      });
       onClose();
     } catch (err) {
       console.error('Erro ao excluir marcação:', err);
@@ -137,7 +179,15 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     setError(null);
 
     if (!existingReservation && !canBookRespawn) {
-      setError('Apenas administradores e jogadores definidos como Leader possuem permissão para escolher respawns.');
+      setError('Apenas administradores e jogadores definidos como Leader possuem permissão para escolher respawns enquanto o Modo Evento Aberto estiver desativado.');
+      setSubmitting(false);
+      return;
+    }
+
+    if (hasReachedDailyLimit) {
+      setError(
+        `Limite diário de ${OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns atingido para este dia (incluindo planilhados/fixos).`
+      );
       setSubmitting(false);
       return;
     }
@@ -207,12 +257,16 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
           : new Date().toISOString(),
       };
 
-      await setReservation(newReservation);
+      await setReservation(newReservation, { isUnlimitedBooker, isAdmin });
 
       onClose();
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err);
-      setError('Erro ao salvar a reserva. Verifique suas permissões.');
+      const msg =
+        err instanceof Error && err.message.includes('Limite diário')
+          ? err.message
+          : 'Erro ao salvar a reserva. Verifique suas permissões.';
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -220,9 +274,11 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
 
 
   const dayNames: Record<HuntDay, string> = {
-    friday: 'Sexta-feira',
-    saturday: 'Sábado',
-    sunday: 'Domingo',
+    wednesday: 'Quarta-feira (23/12)',
+    thursday: 'Quinta-feira (24/12)',
+    friday: 'Sexta-feira (25/12)',
+    saturday: 'Sábado (26/12)',
+    sunday: 'Domingo (27/12)',
   };
 
   // Other users available for hunt party
@@ -272,7 +328,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
           </span>
         </div>
 
-        {/* Unauthorized restriction notice for regular members attempting new booking */}
+        {/* Unauthorized restriction notice for regular members attempting new booking when Open Event Mode is OFF */}
         {!existingReservation && !canBookRespawn && (
           <div className="py-6 text-center space-y-3">
             <div className="h-12 w-12 rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 flex items-center justify-center mx-auto">
@@ -282,11 +338,11 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
               Reserva Exclusiva para Líderes
             </h4>
             <p className="text-xs text-amber-900/90 dark:text-amber-300/90 mt-2 max-w-sm mx-auto leading-relaxed">
-              Neste sistema, apenas membros definidos com a patente <strong>Leader</strong> ou <strong>Administradores</strong> possuem permissão para escolher e alocar respawns.
+              No momento, apenas membros definidos com a patente <strong>Leader</strong> ou <strong>Administradores</strong> possuem permissão para escolher e alocar respawns.
             </p>
             <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/80 dark:bg-amber-900/40 text-[11px] font-semibold text-amber-950 dark:text-amber-200 text-left">
               <Clock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
-              <span>O respawn para os demais jogadores será marcado pelo Administrador.</span>
+              <span>Quando o Modo Evento Aberto iniciar, você poderá marcar até {OPEN_EVENT_MAX_SLOTS_PER_DAY} horários por dia.</span>
             </div>
             <div className="mt-4 flex justify-center">
               <button
@@ -300,13 +356,63 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
           </div>
         )}
 
-        {/* Form: Only visible if authorized to reserve or authorized to modify existing */}
-        {((!existingReservation && canBookRespawn) || (existingReservation && canModify)) && (
+        {/* Daily Limit Reached notice for regular members in Open Event Mode */}
+        {hasReachedDailyLimit && (
+          <div className="py-5 text-center space-y-3">
+            <div className="h-12 w-12 rounded-2xl bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 flex items-center justify-center mx-auto">
+              <AlertCircle className="h-6 w-6" />
+            </div>
+            <h4 className="text-sm font-black text-rose-950 dark:text-rose-200">
+              Limite Diário Atingido ({myDayReservations.length}/{OPEN_EVENT_MAX_SLOTS_PER_DAY})
+            </h4>
+            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto leading-relaxed">
+              Cada jogador pode marcar no máximo <strong>{OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns por dia</strong> (incluindo Planilhados/Fixos). Para pegar outro horário neste dia, libere uma das suas marcações em <strong>Meus Controles</strong>.
+            </p>
+            <div className="text-left space-y-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Suas marcações atuais em {dayNames[day]}:
+              </span>
+              {myDayReservations.map(r => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  <span className="truncate">{r.respawnName}</span>
+                  <span className="font-mono text-[11px] text-blue-600 dark:text-blue-400 shrink-0">
+                    {r.timeSlot}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 text-white dark:bg-slate-700 text-xs font-bold hover:bg-slate-800 dark:hover:bg-slate-600 transition-all cursor-pointer"
+              >
+                Entendi, Fechar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Form: Only visible if authorized to reserve (and within quota) or authorized to modify existing */}
+        {((!existingReservation && canBookRespawn && !hasReachedDailyLimit) || (existingReservation && canModify)) && (
           <form onSubmit={handleSave} className="space-y-4">
             {!existingReservation && isLeader && !isAdmin && (
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-300">
                 <span className="font-bold">⭐ Patente Leader:</span>
-                <span>Você está reservando este respawn para sua equipe com permissão de liderança.</span>
+                <span>Você está reservando este respawn com permissão ilimitada de liderança.</span>
+              </div>
+            )}
+
+            {!existingReservation && !isUnlimitedBooker && openEventBookingEnabled && (
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200">
+                <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>
+                  <strong>Modo Evento Aberto:</strong> Esta será sua{' '}
+                  <strong>{myDayReservations.length + 1}ª de {OPEN_EVENT_MAX_SLOTS_PER_DAY}</strong> marcações neste dia (inclui fixos/planilhados).
+                </span>
               </div>
             )}
 

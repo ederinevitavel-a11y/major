@@ -216,7 +216,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
         reservedAt: new Date().toISOString(),
       };
 
-      await setReservation(newReservation);
+      await setReservation(newReservation, { isUnlimitedBooker: true, isAdmin: true });
       onSuccess(`Respawn ${selectedRespawn} (${finalTimeSlot}) cadastrado com sucesso para ${activeUser.charName}!`);
       onClose();
     } catch (err) {
@@ -230,7 +230,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
   const handleCancelReservation = async (resId: string, respawnTitle: string) => {
     setDeletingId(resId);
     try {
-      await deleteReservation(resId);
+      await deleteReservation(resId, { isAdmin: true });
       onSuccess(`Horário de ${respawnTitle} liberado com sucesso.`);
       setConfirmDeleteId(null);
     } catch (err) {
@@ -357,7 +357,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
                   >
                     <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 shrink-0">
-                        {res.day === 'friday' ? 'SEX' : res.day === 'saturday' ? 'SÁB' : 'DOM'}
+                        {DAYS_CONFIG.find(d => d.key === res.day)?.shortLabel || res.day}
                       </span>
                       <strong className="text-slate-900 dark:text-white font-bold truncate">
                         {res.respawnName}
@@ -413,7 +413,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
                 2. Escolha o Dia da Hunt
               </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {DAYS_CONFIG.map(day => (
                   <button
                     key={day.key}
@@ -426,7 +426,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
                     }`}
                   >
                     <div>{day.label}</div>
-                    <div className="text-[10px] font-normal text-slate-400 mt-0.5">{day.shortLabel}</div>
+                    <div className="text-[10px] font-normal text-slate-400 mt-0.5">{day.dateInfo}</div>
                   </button>
                 ))}
               </div>

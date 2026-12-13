@@ -7,7 +7,7 @@ export type PriorityRank =
   | 'Beginner'
   | 'Newcomer';
 
-export type HuntDay = 'friday' | 'saturday' | 'sunday';
+export type HuntDay = 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
 export type SlotType = 'normal' | '3h' | 'planilhados';
 
@@ -50,7 +50,7 @@ export interface AllowedEmail {
 }
 
 export interface ReservationSlot {
-  id: string; // e.g. "friday_Unhallowed-Crypt_08:00h-10:20h"
+  id: string; // e.g. "wednesday_Unhallowed-Crypt_08:00h-10:20h"
   day: HuntDay;
   slotType: SlotType;
   timeSlot: string;
@@ -126,10 +126,14 @@ export interface DoubleXpSettings {
 export interface DoubleXpRecord {
   uid: string;
   charName: string;
+  wednesdayExp?: number;
+  thursdayExp?: number;
   fridayExp: number;
   saturdayExp: number;
   sundayExp: number;
   totalExp: number;
+  wednesdayDate?: string;
+  thursdayDate?: string;
   fridayDate?: string;
   saturdayDate?: string;
   sundayDate?: string;
@@ -165,7 +169,7 @@ export interface LfgPost {
   level: number;
   vocation: string; // Elite Knight, Elder Druid, Master Sorcerer, Royal Paladin, etc.
   phone: string; // WhatsApp phone number
-  days: HuntDay[]; // e.g. ['friday', 'saturday', 'sunday']
+  days: HuntDay[]; // e.g. ['wednesday', 'thursday', 'friday', 'saturday', 'sunday']
   timeSlots: string; // e.g. "Manhã e Tarde (08:00h – 16:00h)"
   notes?: string; // Goal, desired respawn or party role
   rank?: PriorityRank;
@@ -188,6 +192,21 @@ export interface SpecialRespawnsBackup {
   };
 }
 
-export type MainTab = 'schedule' | 'lfg' | 'released' | 'my-schedule' | 'members' | 'settings';
+export interface OpenEventBookingSettings {
+  enabled: boolean;
+  maxSlotsPerDay: number;
+  updatedBy?: string;
+  updatedAt?: string;
+}
 
+export interface UserDailyQuota {
+  id: string; // `${userUid}_${day}`
+  userUid: string;
+  day: HuntDay;
+  slotIds: string[];
+  lastReleasedSlotId?: string;
+  updatedAt: string;
+}
+
+export type MainTab = 'schedule' | 'lfg' | 'released' | 'my-schedule' | 'members' | 'settings';
 

@@ -23,7 +23,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const visibleDaysConfig = DAYS_CONFIG.filter(d => !hiddenDays.includes(d.key));
   const safeVisibleDays = visibleDaysConfig.length > 0 ? visibleDaysConfig : DAYS_CONFIG;
 
-  const [selectedDay, setSelectedDay] = useState<HuntDay | 'all'>(() => safeVisibleDays[0]?.key || 'friday');
+  const [selectedDay, setSelectedDay] = useState<HuntDay | 'all'>(() => safeVisibleDays[0]?.key || DAYS_CONFIG[0].key);
   const [copied, setCopied] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
 
@@ -222,7 +222,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      const daySuffix = selectedDay === 'all' ? 'Fim_de_Semana_Completo' : selectedDay;
+      const daySuffix = selectedDay === 'all' ? 'Evento_23_a_27_Dez_Completo' : selectedDay;
       const dateTag = new Date().toISOString().split('T')[0];
       link.download = `Escala_Respawns_Major_${daySuffix}_${dateTag}.xls`;
       document.body.appendChild(link);
@@ -266,26 +266,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="my-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
             <span className="text-xs font-semibold text-slate-500">Filtrar dia:</span>
-            <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
               {safeVisibleDays.map(d => (
                 <button
                   key={d.key}
                   onClick={() => setSelectedDay(d.key)}
-                  className={`px-3 min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 sm:px-3 min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     selectedDay === d.key ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {d.key === 'friday' ? 'Sexta' : d.label}
+                  <span className="sm:hidden">{d.shortLabel}</span>
+                  <span className="hidden sm:inline">{d.label}</span>
                 </button>
               ))}
               {safeVisibleDays.length > 1 && (
                 <button
                   onClick={() => setSelectedDay('all')}
-                  className={`px-3 min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`col-span-2 sm:col-span-1 px-3 min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     selectedDay === 'all' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {safeVisibleDays.length === 3 ? 'Fim de Semana' : 'Todos Visíveis'}
+                  {safeVisibleDays.length === DAYS_CONFIG.length ? 'Evento Completo (23–27/12)' : 'Todos Visíveis'}
                 </button>
               )}
             </div>

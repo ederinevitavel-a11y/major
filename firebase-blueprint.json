@@ -153,8 +153,8 @@
         },
         "day": {
           "type": "string",
-          "enum": ["friday", "saturday", "sunday"],
-          "description": "Weekend day of the respawn."
+          "enum": ["wednesday", "thursday", "friday", "saturday", "sunday"],
+          "description": "Event day of the respawn."
         },
         "slotType": {
           "type": "string",
@@ -305,7 +305,7 @@
     },
     "doubleXpRecord": {
       "title": "DoubleXpRecord",
-      "description": "Player XP snapshot during Double XP weekend.",
+      "description": "Player XP snapshot during Double XP event.",
       "type": "object",
       "properties": {
         "uid": {
@@ -316,10 +316,18 @@
           "type": "string",
           "maxLength": 60
         },
+        "wednesdayExp": { "type": "number" },
+        "thursdayExp": { "type": "number" },
         "fridayExp": { "type": "number" },
         "saturdayExp": { "type": "number" },
         "sundayExp": { "type": "number" },
         "totalExp": { "type": "number" },
+        "wednesdayDate": { "type": "string", "maxLength": 64 },
+        "thursdayDate": { "type": "string", "maxLength": 64 },
+        "fridayDate": { "type": "string", "maxLength": 64 },
+        "saturdayDate": { "type": "string", "maxLength": 64 },
+        "sundayDate": { "type": "string", "maxLength": 64 },
+        "targetExp": { "type": "number" },
         "startExp": { "type": "number" },
         "lastCapturedAt": { "type": "string" }
       },
@@ -347,8 +355,8 @@
         },
         "day": {
           "type": "string",
-          "enum": ["friday", "saturday", "sunday"],
-          "description": "Weekend day."
+          "enum": ["wednesday", "thursday", "friday", "saturday", "sunday"],
+          "description": "Event day."
         },
         "slotType": {
           "type": "string",
@@ -413,7 +421,7 @@
         },
         "days": {
           "type": "array",
-          "description": "Weekend days available."
+          "description": "Event days available."
         },
         "timeSlots": {
           "type": "string",
@@ -483,6 +491,69 @@
         }
       },
       "required": ["id", "name", "createdAt", "createdBy", "specialCount", "respawnsCount", "reservations"]
+    },
+    "openEventBookingSettings": {
+      "title": "OpenEventBookingSettings",
+      "description": "Admin-controlled switch enabling whitelisted members to self-book up to 3 slots per day during the event.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether Open Event Mode is currently enabled."
+        },
+        "maxSlotsPerDay": {
+          "type": "number",
+          "description": "Maximum number of daily reservations allowed per regular member."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Email or UID of the admin who updated the setting."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last update."
+        }
+      },
+      "required": ["enabled", "maxSlotsPerDay"]
+    },
+    "userDailyQuota": {
+      "title": "UserDailyQuota",
+      "description": "Atomic per-user per-day reservation ID registry used to enforce the daily limit in security rules.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Document ID in the format <userUid>_<day>."
+        },
+        "userUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the member."
+        },
+        "day": {
+          "type": "string",
+          "enum": ["wednesday", "thursday", "friday", "saturday", "sunday"],
+          "description": "Event day key."
+        },
+        "slotIds": {
+          "type": "array",
+          "description": "Active reservation IDs counted for this player on this day."
+        },
+        "lastReleasedSlotId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Reservation ID removed atomically when releasing a slot."
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp."
+        }
+      },
+      "required": ["id", "userUid", "day", "slotIds", "updatedAt"]
     }
   },
   "firestore": {
@@ -500,7 +571,7 @@
     },
     "/reservations/{reservationId}": {
       "schema": { "$ref": "#/entities/reservation" },
-      "description": "Guild weekend hunt respawn public occupancy slots."
+      "description": "Guild event hunt respawn public occupancy slots."
     },
     "/reservation_details/{reservationId}": {
       "schema": { "$ref": "#/entities/reservationDetails" },
@@ -509,6 +580,14 @@
     "/guild_settings/{settingId}": {
       "schema": { "$ref": "#/entities/guildSetting" },
       "description": "Guild app configuration parameters."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/openEventBookingSettings" },
+      "description": "System and event toggles managed by admins (e.g. open_event_booking, schedule_visibility)."
+    },
+    "/user_daily_quotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/userDailyQuota" },
+      "description": "Per-user per-day reservation tracking enforcing the 3-slot daily limit."
     },
     "/custom_respawns/{respawnId}": {
       "schema": { "$ref": "#/entities/customRespawn" },
@@ -520,7 +599,7 @@
     },
     "/released_respawns/{releasedId}": {
       "schema": { "$ref": "#/entities/releasedRespawn" },
-      "description": "Log of voluntarily freed respawns during double exp weekend."
+      "description": "Log of voluntarily freed respawns during the Double XP event."
     },
     "/lfg_posts/{postId}": {
       "schema": { "$ref": "#/entities/lfgPost" },

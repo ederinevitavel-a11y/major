@@ -98,7 +98,13 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
     return reservations
       .filter(r => isSpecialReservation(r))
       .sort((a, b) => {
-        const dayOrder: Record<HuntDay, number> = { friday: 0, saturday: 1, sunday: 2 };
+        const dayOrder: Record<HuntDay, number> = {
+          wednesday: 0,
+          thursday: 1,
+          friday: 2,
+          saturday: 3,
+          sunday: 4,
+        };
         if (dayOrder[a.day] !== dayOrder[b.day]) return dayOrder[a.day] - dayOrder[b.day];
         return a.respawnName.localeCompare(b.respawnName);
       });
@@ -184,7 +190,13 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
       };
 
       const createdStr = new Date(backupData.createdAt || Date.now()).toLocaleString('pt-BR');
-      const dayOrder: Record<HuntDay, number> = { friday: 0, saturday: 1, sunday: 2 };
+      const dayOrder: Record<HuntDay, number> = {
+        wednesday: 0,
+        thursday: 1,
+        friday: 2,
+        saturday: 3,
+        sunday: 4,
+      };
       const sortedReservations = [...(backupData.reservations || [])].sort((a, b) => {
         const dDiff = (dayOrder[a.day] ?? 9) - (dayOrder[b.day] ?? 9);
         if (dDiff !== 0) return dDiff;
@@ -224,6 +236,8 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
             th { background-color: #1E293B; color: #FFFFFF; font-weight: bold; padding: 8px 10px; border: 1px solid #94A3B8; text-align: left; font-size: 12px; }
             td { padding: 7px 10px; border: 1px solid #CBD5E1; text-align: left; font-size: 12px; }
             .section-title { font-size: 14px; font-weight: bold; color: #1E3A8A; margin: 14px 0 6px 0; }
+            .wednesday { background-color: #ECFEFF; }
+            .thursday { background-color: #F5F3FF; }
             .friday { background-color: #EFF6FF; }
             .saturday { background-color: #FEF3C7; }
             .sunday { background-color: #ECFDF5; }
@@ -236,7 +250,7 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
           <p><b>Gerado por:</b> ${escapeHtml(backupData.createdBy || currentUser?.email || 'Admin')}</p>
           <p><b>Total:</b> ${backupData.respawnsCount} locais especiais &bull; ${sortedReservations.length} reservas especiais</p>
 
-          <div class="section-title">1. Reservas Especiais Salvas (Sexta, Sábado e Domingo)</div>
+          <div class="section-title">1. Reservas Especiais Salvas (Quarta 23/12 a Domingo 27/12)</div>
           <table>
             <thead>
               <tr>
@@ -262,7 +276,7 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
       } else {
         sortedReservations.forEach(r => {
           const dayLabel = formatDayLabel(r.day);
-          const rowClass = r.day === 'friday' ? 'friday' : r.day === 'saturday' ? 'saturday' : 'sunday';
+          const rowClass = r.day || 'friday';
           html += `
             <tr class="${rowClass}">
               <td><b>${escapeHtml(dayLabel)}</b></td>
@@ -288,9 +302,11 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
               <tr>
                 <th>Respawn Especial</th>
                 <th>Horários Padrão</th>
-                <th>Sexta-feira</th>
-                <th>Sábado</th>
-                <th>Domingo</th>
+                <th>Quarta (23/12)</th>
+                <th>Quinta (24/12)</th>
+                <th>Sexta (25/12)</th>
+                <th>Sábado (26/12)</th>
+                <th>Domingo (27/12)</th>
               </tr>
             </thead>
             <tbody>
@@ -299,6 +315,8 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
       allSpecialNames.forEach(name => {
         const baseList = baseSlotsMap[name] || [];
         const daySpecific = slotsByDay[name];
+        const wedList = daySpecific?.wednesday || baseList;
+        const thuList = daySpecific?.thursday || baseList;
         const friList = daySpecific?.friday || baseList;
         const satList = daySpecific?.saturday || baseList;
         const sunList = daySpecific?.sunday || baseList;
@@ -306,6 +324,8 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
           <tr>
             <td><b>${escapeHtml(name)}</b></td>
             <td>${escapeHtml(baseList.join(' | ') || 'Padrão (2h20m / 3h)')}</td>
+            <td>${escapeHtml(wedList.join(' | ') || '-')}</td>
+            <td>${escapeHtml(thuList.join(' | ') || '-')}</td>
             <td>${escapeHtml(friList.join(' | ') || '-')}</td>
             <td>${escapeHtml(satList.join(' | ') || '-')}</td>
             <td>${escapeHtml(sunList.join(' | ') || '-')}</td>
@@ -431,7 +451,7 @@ export const SpecialBackupPanel: React.FC<SpecialBackupPanelProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                Salve cópias de segurança na nuvem ou em arquivo JSON com todas as configurações de horários especiais, jogadores vinculados, notas e escalas de Sexta, Sábado e Domingo. Você pode restaurar qualquer ponto salvo sem afetar os respawns normais (2h20m).
+                Salve cópias de segurança na nuvem ou em arquivo JSON com todas as configurações de horários especiais, jogadores vinculados, notas e escalas de Quarta (23/12) a Domingo (27/12). Você pode restaurar qualquer ponto salvo sem afetar os respawns normais (2h20m).
               </p>
             </div>
           </div>

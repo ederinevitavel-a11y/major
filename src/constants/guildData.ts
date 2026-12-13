@@ -1,10 +1,43 @@
 import { HuntDay, PriorityRank, SlotType } from '../types';
 
-export const DAYS_CONFIG: Array<{ key: HuntDay; label: string; shortLabel: string; dateInfo: string }> = [
-  { key: 'friday', label: 'Sexta-feira', shortLabel: 'SEX', dateInfo: 'Início do fim de semana' },
-  { key: 'saturday', label: 'Sábado', shortLabel: 'SÁB', dateInfo: 'Pico de hunts da guild' },
-  { key: 'sunday', label: 'Domingo', shortLabel: 'DOM', dateInfo: 'Fechamento de escala' },
+export const OPEN_EVENT_MAX_SLOTS_PER_DAY = 3;
+
+export const DAYS_CONFIG: Array<{
+  key: HuntDay;
+  label: string;
+  shortLabel: string;
+  compactLabel: string;
+  dateTag: string;
+  dateInfo: string;
+}> = [
+  { key: 'wednesday', label: 'Quarta (23/12)', shortLabel: 'QUA 23/12', compactLabel: 'QUA', dateTag: '23/12', dateInfo: 'Abertura da Double (23/12)' },
+  { key: 'thursday', label: 'Quinta (24/12)', shortLabel: 'QUI 24/12', compactLabel: 'QUI', dateTag: '24/12', dateInfo: 'Dia 2 da Double (24/12)' },
+  { key: 'friday', label: 'Sexta (25/12)', shortLabel: 'SEX 25/12', compactLabel: 'SEX', dateTag: '25/12', dateInfo: 'Dia 3 da Double (25/12)' },
+  { key: 'saturday', label: 'Sábado (26/12)', shortLabel: 'SÁB 26/12', compactLabel: 'SÁB', dateTag: '26/12', dateInfo: 'Pico da Double (26/12)' },
+  { key: 'sunday', label: 'Domingo (27/12)', shortLabel: 'DOM 27/12', compactLabel: 'DOM', dateTag: '27/12', dateInfo: 'Encerramento da Double (27/12)' },
 ];
+
+export const DAY_LABELS: Record<HuntDay, string> = {
+  wednesday: 'Quarta-feira (23/12)',
+  thursday: 'Quinta-feira (24/12)',
+  friday: 'Sexta-feira (25/12)',
+  saturday: 'Sábado (26/12)',
+  sunday: 'Domingo (27/12)',
+};
+
+export const DAY_SHORT_LABELS: Record<HuntDay, string> = {
+  wednesday: 'QUA 23/12',
+  thursday: 'QUI 24/12',
+  friday: 'SEX 25/12',
+  saturday: 'SÁB 26/12',
+  sunday: 'DOM 27/12',
+};
+
+export const getDayLabel = (day: HuntDay | string): string =>
+  DAY_LABELS[day as HuntDay] || String(day);
+
+export const getDayShortLabel = (day: HuntDay | string): string =>
+  DAY_SHORT_LABELS[day as HuntDay] || String(day).toUpperCase();
 
 export const NORMAL_TIME_SLOTS: string[] = [
   '06:00h – 09:00h',
@@ -104,6 +137,8 @@ export const PLANILHADOS_SLOTS_MAP: Record<string, string[]> = {
 
 export const PLANILHADOS_SLOTS_BY_DAY: Partial<Record<string, Partial<Record<HuntDay, string[]>>>> = {
   'Gloom Pillars': {
+    wednesday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
+    thursday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
     friday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
     saturday: ['19:20h – 22:00h', '22:00h – 01:20h'],
     sunday: ['19:20h – 22:00h', '22:00h – 01:20h'],

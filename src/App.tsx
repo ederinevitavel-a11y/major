@@ -25,9 +25,10 @@ import {
   subscribeToReleasedRespawns,
   subscribeToLfgPosts,
   subscribeToHiddenDays,
+  subscribeToOpenEventBooking,
   reconcileFixedReservationsWithUsers,
 } from './services/firestoreService';
-import { fetchGuildMembers, fetchCharacter, mapTibiaRankToPriority } from './services/tibiaDataService';
+import { fetchGuildMembers, fetchCharacter, mapTibiaRankToPriority, getExpFromLevel } from './services/tibiaDataService';
 import { DEFAULT_GUILDS, DAYS_CONFIG, getCanonicalPlayerName } from './constants/guildData';
 import { Reservation, UserProfile, CustomRespawn, ReleasedRespawn, HuntDay, LfgPost, MainTab } from './types';
 import {
@@ -58,11 +59,13 @@ const MainDashboard: React.FC = () => {
   const [releasedRespawns, setReleasedRespawns] = useState<ReleasedRespawn[]>([]);
   const [lfgPosts, setLfgPosts] = useState<LfgPost[]>([]);
   const [hiddenDays, setHiddenDays] = useState<HuntDay[]>([]);
-  const [scheduleDay, setScheduleDay] = useState<HuntDay>('friday');
+  const [openEventBookingEnabled, setOpenEventBookingEnabled] = useState<boolean>(false);
+  const [scheduleDay, setScheduleDay] = useState<HuntDay>(() => DAYS_CONFIG[0].key);
   const [scheduleSearch, setScheduleSearch] = useState<string>('');
   const [isExportOpen, setIsExportOpen] = useState(false);
 
   const hasSyncedDirectoryRef = useRef(false);
+  const dailySyncRunningRef = useRef(false);
   const reconciledFixedIdsRef = useRef<Set<string>>(new Set());
   const charNameRef = useRef<string | undefined>(userProfile?.charName);
   charNameRef.current = userProfile?.charName;
@@ -85,6 +88,7 @@ const MainDashboard: React.FC = () => {
       setReleasedRespawns([]);
       setLfgPosts([]);
       setHiddenDays([]);
+      setOpenEventBookingEnabled(false);
       hasSyncedDirectoryRef.current = false;
       return;
     }
@@ -137,12 +141,19 @@ const MainDashboard: React.FC = () => {
       err => console.warn('Erro ao sincronizar dias ocultos:', err)
     );
 
+    // Real-time subscription to Open Event Booking mode
+    const unsubOpenEvent = subscribeToOpenEventBooking(
+      settings => setOpenEventBookingEnabled(Boolean(settings.enabled)),
+      err => console.warn('Erro ao sincronizar Modo Evento Aberto:', err)
+    );
+
     return () => {
       unsubUsers();
       unsubCustom();
       unsubReleased();
       unsubLfg();
       unsubHiddenDays();
+      unsubOpenEvent();
     };
   }, [loading, currentUser, isAuthorized, isAdmin, needsCharacterLink, profileLoadError]);
 
@@ -151,6 +162,8 @@ const MainDashboard: React.FC = () => {
     if (loading || !currentUser || !isAuthorized || !isAdmin || needsCharacterLink || profileLoadError) return;
 
     const runDailyAutoSync = async () => {
+      if (dailySyncRunningRef.current) return;
+      dailySyncRunningRef.current = true;
       try {
         const now = new Date();
         const currentHour = now.getHours();
@@ -228,19 +241,23 @@ const MainDashboard: React.FC = () => {
             });
           }
 
-          const charInfo = fetchedCharInfo ?? (await fetchCharacter(u.charName));
-          if (charInfo) {
-            const currentTotal = charInfo.experience;
+          const currentTotal =
+            fetchedCharInfo?.experience ||
+            (foundLevel > 0 ? getExpFromLevel(foundLevel) : 0);
+          if (currentTotal > 0) {
             const existing = xpByUid.get(u.uid);
             if (!existing || currentTotal !== existing.totalExp) {
-              const perDay = Math.floor(currentTotal / 3);
+              const dayCount = DAYS_CONFIG.length;
+              const perDay = Math.floor(currentTotal / dayCount);
               await saveDoubleXpRecord({
                 uid: u.uid,
                 charName: u.charName,
                 startExp: existing?.startExp ?? currentTotal,
+                wednesdayExp: existing?.wednesdayExp ?? perDay,
+                thursdayExp: existing?.thursdayExp ?? perDay,
                 fridayExp: existing?.fridayExp ?? perDay,
                 saturdayExp: existing?.saturdayExp ?? perDay,
-                sundayExp: existing?.sundayExp ?? (currentTotal - perDay * 2),
+                sundayExp: existing?.sundayExp ?? (currentTotal - perDay * (dayCount - 1)),
                 totalExp: currentTotal,
                 lastCapturedAt: new Date().toISOString(),
               });
@@ -253,6 +270,8 @@ const MainDashboard: React.FC = () => {
         console.info('Atualização automática diária concluída com sucesso!');
       } catch (err) {
         console.warn('Erro na atualização automática diária:', err);
+      } finally {
+        dailySyncRunningRef.current = false;
       }
     };
 
@@ -319,8 +338,13 @@ const MainDashboard: React.FC = () => {
     const myUid = currentUser?.uid || '';
     const myCleanChar = userProfile?.charName ? userProfile.charName.trim().toLowerCase() : '';
     const myCanonicalChar = userProfile?.charName ? getCanonicalPlayerName(userProfile.charName).toLowerCase() : '';
+    const releasedFixedIdSet = new Set(
+      releasedRespawns.map(rel => rel.claimReservationId || rel.id)
+    );
 
-    return reservations.map(r => {
+    return reservations
+      .filter(r => !(r.id.startsWith('fixed-') && releasedFixedIdSet.has(r.id)))
+      .map(r => {
       const isFixedSlot = Boolean(r.userUid?.startsWith('fixed-'));
       const matchedByUid = !isFixedSlot && r.userUid ? userByUid.get(r.userUid) : undefined;
       const cleanName = r.charName ? r.charName.trim().toLowerCase() : '';
@@ -372,7 +396,7 @@ const MainDashboard: React.FC = () => {
         isPublicVisibility: false,
       };
     });
-  }, [reservations, usersList, isAdmin, currentUser?.uid, userProfile?.charName]);
+  }, [reservations, releasedRespawns, usersList, isAdmin, currentUser?.uid, userProfile?.charName]);
 
   // Auto-switch scheduleDay if the currently selected day gets hidden by Admin
   useEffect(() => {
@@ -619,9 +643,11 @@ const MainDashboard: React.FC = () => {
             reservations={visibleReservations}
             usersList={usersList}
             customRespawns={customRespawns}
+            releasedRespawns={releasedRespawns}
             initialDay={scheduleDay}
             initialSearch={scheduleSearch}
             hiddenDays={hiddenDays}
+            openEventBookingEnabled={openEventBookingEnabled}
           />
         )}
 
@@ -639,6 +665,8 @@ const MainDashboard: React.FC = () => {
           <ReleasedRespawnsTab
             releasedList={visibleReleasedRespawns}
             usersList={usersList}
+            reservations={linkedReservations}
+            openEventBookingEnabled={openEventBookingEnabled}
             hiddenDays={hiddenDays}
             onNavigateToSchedule={(day, respawnName) => {
               if (day && !hiddenDays.includes(day)) setScheduleDay(day);
@@ -668,6 +696,7 @@ const MainDashboard: React.FC = () => {
             customRespawns={customRespawns}
             releasedRespawns={releasedRespawns}
             hiddenDays={hiddenDays}
+            openEventBookingEnabled={openEventBookingEnabled}
           />
         )}
       </main>

@@ -39,13 +39,13 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
   const visibleDaysConfig = DAYS_CONFIG.filter(d => !hiddenDays.includes(d.key));
   const safeVisibleDays = visibleDaysConfig.length > 0 ? visibleDaysConfig : DAYS_CONFIG;
 
-  const [selectedDay, setSelectedDay] = useState<string>(() => safeVisibleDays[0]?.key || 'friday');
+  const [selectedDay, setSelectedDay] = useState<string>(() => safeVisibleDays[0]?.key || DAYS_CONFIG[0].key);
   const [isLfgModalOpen, setIsLfgModalOpen] = useState(false);
   const [deletingLfg, setDeletingLfg] = useState(false);
 
   useEffect(() => {
     if (!safeVisibleDays.some(d => d.key === selectedDay)) {
-      setSelectedDay(safeVisibleDays[0]?.key || 'friday');
+      setSelectedDay(safeVisibleDays[0]?.key || DAYS_CONFIG[0].key);
     }
   }, [safeVisibleDays, selectedDay]);
 
@@ -117,7 +117,11 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
         releasedAt: new Date().toISOString(),
       });
 
-      await deleteReservation(res.id);
+      await deleteReservation(res.id, {
+        isAdmin: Boolean(userProfile?.isAdmin),
+        fallbackOwnerUid: userProfile?.uid,
+        fallbackDay: res.day,
+      });
 
       setShareToast(`Respawn "${res.respawnName}" liberado com sucesso! Horário disponibilizado para a guild.`);
       setTimeout(() => setShareToast(null), 4500);
@@ -729,17 +733,17 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
                 <div className="flex items-center gap-1 mt-1">
                   {safeVisibleDays.map(d => {
                     const active = myLfgPost.days && myLfgPost.days.includes(d.key);
-                    const shortLabel = d.key === 'friday' ? 'SEX' : d.key === 'saturday' ? 'SÁB' : 'DOM';
                     return (
                       <span
                         key={d.key}
+                        title={d.label}
                         className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
                           active
                             ? 'bg-rose-500 text-white'
                             : 'bg-slate-200 dark:bg-slate-700 text-slate-400 opacity-40'
                         }`}
                       >
-                        {shortLabel}
+                        {d.compactLabel}
                       </span>
                     );
                   })}
@@ -805,7 +809,9 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
                 ? 'grid-cols-1'
                 : safeVisibleDays.length === 2
                 ? 'grid-cols-2'
-                : 'grid-cols-3'
+                : safeVisibleDays.length === 3
+                ? 'grid-cols-3'
+                : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
             }`}
           >
             {safeVisibleDays.map(day => {
@@ -887,7 +893,7 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
                         {res.timeSlot}
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                        {res.day === 'friday' ? 'Sexta-feira' : res.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                        {DAYS_CONFIG.find(d => d.key === res.day)?.label || res.day}
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
                         Confirmado
@@ -977,7 +983,7 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
                         {res.timeSlot}
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        {res.day === 'friday' ? 'Sexta-feira' : res.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                        {DAYS_CONFIG.find(d => d.key === res.day)?.label || res.day}
                       </span>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200 flex items-center gap-1">
                         <Eye className="h-3 w-3" />
@@ -1339,7 +1345,7 @@ export const MyReservations: React.FC<MyReservationsProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-400 shrink-0">Dia:</span>
                 <span className="font-bold text-slate-700 dark:text-slate-300">
-                  {releaseConfirmModal.day === 'friday' ? 'Sexta-feira' : releaseConfirmModal.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                  {DAYS_CONFIG.find(d => d.key === releaseConfirmModal.day)?.label || releaseConfirmModal.day}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">

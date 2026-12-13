@@ -340,12 +340,10 @@ export const QueroHuntTab: React.FC<QueroHuntTabProps> = ({
 
           {/* Day Filter */}
           <div
-            className={`grid sm:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 ${
+            className={`grid sm:flex sm:flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 ${
               safeVisibleDays.length === 1
                 ? 'grid-cols-2'
-                : safeVisibleDays.length === 2
-                ? 'grid-cols-3'
-                : 'grid-cols-4'
+                : 'grid-cols-3'
             }`}
           >
             <button
@@ -359,9 +357,12 @@ export const QueroHuntTab: React.FC<QueroHuntTabProps> = ({
               Todos
             </button>
             {safeVisibleDays.map(d => {
-              const shortLabel = d.key === 'friday' ? 'SEX' : d.key === 'saturday' ? 'SÁB' : 'DOM';
               const activeTextClass =
-                d.key === 'friday'
+                d.key === 'wednesday'
+                  ? 'text-cyan-600 dark:text-cyan-400'
+                  : d.key === 'thursday'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : d.key === 'friday'
                   ? 'text-blue-600 dark:text-blue-400'
                   : d.key === 'saturday'
                   ? 'text-purple-600 dark:text-purple-400'
@@ -376,7 +377,7 @@ export const QueroHuntTab: React.FC<QueroHuntTabProps> = ({
                       : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  {shortLabel}
+                  {d.shortLabel}
                 </button>
               );
             })}
@@ -477,17 +478,17 @@ export const QueroHuntTab: React.FC<QueroHuntTabProps> = ({
                       <div className="flex items-center gap-1">
                         {safeVisibleDays.map(d => {
                           const hasDay = post.days && post.days.includes(d.key);
-                          const shortLabel = d.key === 'friday' ? 'SEX' : d.key === 'saturday' ? 'SÁB' : 'DOM';
                           return (
                             <span
                               key={d.key}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-all ${
+                              title={d.label}
+                              className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-black border transition-all ${
                                 hasDay
                                   ? 'bg-rose-500 text-white border-rose-600 shadow-2xs'
                                   : 'bg-slate-100 dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 border-slate-200/50 dark:border-slate-800/50 opacity-40'
                               }`}
                             >
-                              {shortLabel}
+                              {d.compactLabel}
                             </span>
                           );
                         })}

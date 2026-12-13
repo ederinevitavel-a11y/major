@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { HuntDay, SlotType, Reservation, UserProfile, CustomRespawn } from '../types';
+import { HuntDay, SlotType, Reservation, UserProfile, CustomRespawn, ReleasedRespawn } from '../types';
 import { useAuth } from '../context/AuthContext';
 import {
   DAYS_CONFIG,
@@ -15,6 +15,7 @@ import {
   parseDayStartTime,
   parseSlotRange,
   RANK_METADATA,
+  OPEN_EVENT_MAX_SLOTS_PER_DAY,
   getCanonicalPlayerName,
 } from '../constants/guildData';
 import { ReservationModal } from './ReservationModal';
@@ -116,22 +117,27 @@ interface ScheduleGridProps {
   reservations: Reservation[];
   usersList: UserProfile[];
   customRespawns?: CustomRespawn[];
+  releasedRespawns?: ReleasedRespawn[];
   initialDay?: HuntDay;
   initialSearch?: string;
   hiddenDays?: HuntDay[];
+  openEventBookingEnabled?: boolean;
 }
 
 export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
   reservations,
   usersList,
   customRespawns = [],
+  releasedRespawns = [],
   initialDay,
   initialSearch,
   hiddenDays = [],
+  openEventBookingEnabled = false,
 }) => {
   const { currentUser, isAdmin, userProfile } = useAuth();
   const isLeader = userProfile?.rank === 'Leader';
-  const canBookRespawn = isAdmin || isLeader;
+  const isUnlimitedBooker = isAdmin || isLeader;
+  const canBookRespawn = isUnlimitedBooker || Boolean(openEventBookingEnabled);
 
   // Privacy helper: only admins and the slot owner can view names and private reservation details
   const checkIsOwner = (res?: Reservation | null): boolean => {
@@ -196,8 +202,18 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
   const [selectedDay, setSelectedDay] = useState<HuntDay>(() => {
     if (initialDay && !hiddenDays.includes(initialDay)) return initialDay;
-    return safeVisibleDays[0]?.key || 'friday';
+    return safeVisibleDays[0]?.key || DAYS_CONFIG[0].key;
   });
+
+  const selectedDayConfig =
+    DAYS_CONFIG.find(d => d.key === selectedDay) || safeVisibleDays[0] || DAYS_CONFIG[0];
+  const myDayReservationsCount = reservations.filter(
+    r => r.day === selectedDay && checkIsOwner(r)
+  ).length;
+  const hasReachedDailyLimit =
+    !isUnlimitedBooker &&
+    Boolean(openEventBookingEnabled) &&
+    myDayReservationsCount >= OPEN_EVENT_MAX_SLOTS_PER_DAY;
   const [slotType, setSlotType] = useState<SlotType>('normal');
   const [searchTerm, setSearchTerm] = useState(initialSearch || '');
   const [statusFilter, setStatusFilter] = useState<'all' | 'free' | 'reserved'>('all');
@@ -210,7 +226,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
   useEffect(() => {
     if (!safeVisibleDays.some(d => d.key === selectedDay)) {
-      setSelectedDay(safeVisibleDays[0]?.key || 'friday');
+      setSelectedDay(safeVisibleDays[0]?.key || DAYS_CONFIG[0].key);
     }
   }, [safeVisibleDays, selectedDay]);
 
@@ -394,25 +410,30 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
             {/* Day Selector */}
             <div
-              className={`grid sm:flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-full sm:w-auto ${
+              className={`grid sm:flex sm:flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-full sm:w-auto ${
                 safeVisibleDays.length === 1
                   ? 'grid-cols-1'
                   : safeVisibleDays.length === 2
                   ? 'grid-cols-2'
-                  : 'grid-cols-3'
+                  : safeVisibleDays.length === 3
+                  ? 'grid-cols-3'
+                  : safeVisibleDays.length === 4
+                  ? 'grid-cols-4'
+                  : 'grid-cols-5'
               }`}
             >
               {safeVisibleDays.map(d => (
                 <button
                   key={d.key}
                   onClick={() => setSelectedDay(d.key)}
-                  className={`flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[34px] px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 min-h-[44px] sm:min-h-[34px] px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                     selectedDay === d.key
                       ? 'bg-[#2160FF] text-white shadow-md shadow-blue-500/20'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <span className="sm:hidden">{d.shortLabel}</span>
+                  <span className="sm:hidden text-[11px] font-black leading-none">{d.compactLabel}</span>
+                  <span className="sm:hidden text-[9.5px] font-mono opacity-85 mt-0.5 leading-none">{d.dateTag}</span>
                   <span className="hidden sm:inline">{d.label}</span>
                 </button>
               ))}
@@ -575,6 +596,33 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
               </div>
             </div>
           </div>
+
+          {openEventBookingEnabled && !isUnlimitedBooker && (
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs ${
+                hasReachedDailyLimit
+                  ? 'bg-rose-50/90 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800/70 dark:text-rose-200'
+                  : 'bg-emerald-50/90 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800/70 dark:text-emerald-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Modo Evento Aberto:</strong> Reservas liberadas para membros autorizados (limite de{' '}
+                  <strong>{OPEN_EVENT_MAX_SLOTS_PER_DAY} por dia</strong>, incluindo fixos/planilhados).
+                </span>
+              </div>
+              <span
+                className={`inline-flex items-center self-start sm:self-auto px-2.5 py-1 rounded-lg font-extrabold text-[11px] tabular-nums shrink-0 ${
+                  hasReachedDailyLimit
+                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'
+                    : 'bg-white/90 text-emerald-800 dark:bg-slate-900/80 dark:text-emerald-300'
+                }`}
+              >
+                {selectedDayConfig.shortLabel}: {myDayReservationsCount}/{OPEN_EVENT_MAX_SLOTS_PER_DAY}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -655,6 +703,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                                 ? `Sua reserva (${res.charName})`
                                 : `Reservado por ${res.charName}`
                               : 'Horário ocupado por outro membro'
+                            : hasReachedDailyLimit
+                            ? `Limite diário (${OPEN_EVENT_MAX_SLOTS_PER_DAY}/${OPEN_EVENT_MAX_SLOTS_PER_DAY}) atingido para este dia`
                             : canBookRespawn
                             ? 'Disponível - Clique para reservar'
                             : 'Disponível (Apenas Líderes e Administradores podem reservar)'
@@ -772,6 +822,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                           ? `Sua reserva (${res.charName})`
                           : `Reservado por ${res.charName}`
                         : 'Horário ocupado por outro membro'
+                      : hasReachedDailyLimit
+                      ? `Limite diário (${OPEN_EVENT_MAX_SLOTS_PER_DAY}/${OPEN_EVENT_MAX_SLOTS_PER_DAY}) atingido para este dia`
                       : canBookRespawn
                       ? 'Disponível - Clique para reservar'
                       : 'Disponível (Apenas Líderes e Administradores podem reservar)'
@@ -1170,17 +1222,19 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                                 <button
                                   onClick={() => handleCellClick(respawn, time)}
                                   title={
-                                    canBookRespawn
+                                    hasReachedDailyLimit
+                                      ? `Limite diário (${OPEN_EVENT_MAX_SLOTS_PER_DAY}/${OPEN_EVENT_MAX_SLOTS_PER_DAY}) atingido para este dia`
+                                      : canBookRespawn
                                       ? 'Disponível - Clique para reservar'
                                       : 'Disponível (Apenas Líderes e Administradores podem reservar)'
                                   }
                                   className={`w-full py-1.5 px-1 rounded-lg border border-dashed text-[10px] transition-all cursor-pointer flex items-center justify-center gap-0.5 ${
-                                    canBookRespawn
+                                    canBookRespawn && !hasReachedDailyLimit
                                       ? 'border-slate-200 dark:border-slate-800 font-semibold text-slate-400 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/40 dark:hover:border-blue-600 dark:hover:text-blue-400 dark:hover:bg-blue-950/20'
                                       : 'border-slate-200/60 dark:border-slate-800/60 font-medium text-slate-400/80 hover:border-amber-400 hover:text-amber-700 hover:bg-amber-50/20 dark:hover:border-amber-600 dark:hover:text-amber-400'
                                   }`}
                                 >
-                                  {canBookRespawn ? (
+                                  {canBookRespawn && !hasReachedDailyLimit ? (
                                     <>
                                       <Plus className="h-2.5 w-2.5 opacity-60" />
                                       <span>Livre</span>
@@ -1215,6 +1269,8 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
           timeSlot={modalData.timeSlot}
           existingReservation={modalData.existingReservation}
           usersList={usersList}
+          reservations={reservations}
+          openEventBookingEnabled={openEventBookingEnabled}
           onClose={() => setModalData(null)}
           hidePartySharing={true}
         />
@@ -1225,11 +1281,12 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
         <ResetScheduleModal
           currentDay={selectedDay}
           reservations={reservations}
+          releasedRespawns={releasedRespawns}
           isOpen={isResetModalOpen}
           onClose={() => setIsResetModalOpen(false)}
           onSuccess={count => {
             setResetSuccessToast(
-              `Operação concluída! ${count} respawn(s) foram liberados e agora estão disponíveis para todos os membros.`
+              `Operação concluída! ${count} registro(s) foram limpos (incluindo Respaws Liberados) e os horários agora estão disponíveis para todos os membros.`
             );
           }}
         />

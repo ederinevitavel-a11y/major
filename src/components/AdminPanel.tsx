@@ -12,10 +12,19 @@ import {
   deleteReservation,
   resetAllSharedVisibility,
   saveHiddenDays,
+  setOpenEventBookingMode,
 } from '../services/firestoreService';
 import { fetchGuildMembers, fetchCharacter, mapTibiaRankToPriority } from '../services/tibiaDataService';
 import { fetchGuildHighscores, fetchCharacterHighscores, fetchMissclickMembers } from '../services/missclickApi';
-import { PRIORITY_RANKS, RANK_METADATA, DEFAULT_GUILDS, SUPER_ADMIN_EMAIL, DAYS_CONFIG, SPECIAL_SCHEDULE_PLAYERS } from '../constants/guildData';
+import {
+  PRIORITY_RANKS,
+  RANK_METADATA,
+  DEFAULT_GUILDS,
+  SUPER_ADMIN_EMAIL,
+  DAYS_CONFIG,
+  SPECIAL_SCHEDULE_PLAYERS,
+  OPEN_EVENT_MAX_SLOTS_PER_DAY,
+} from '../constants/guildData';
 import { ResetScheduleModal } from './ResetScheduleModal';
 import { AdminAssignModal } from './AdminAssignModal';
 import {
@@ -49,6 +58,7 @@ import {
   Copy,
   Archive,
   Lock,
+  Unlock,
   ShieldAlert,
 } from 'lucide-react';
 import { ExportModal } from './ExportModal';
@@ -61,6 +71,7 @@ interface AdminPanelProps {
   customRespawns?: CustomRespawn[];
   releasedRespawns?: ReleasedRespawn[];
   hiddenDays?: HuntDay[];
+  openEventBookingEnabled?: boolean;
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -70,12 +81,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   customRespawns = [],
   releasedRespawns = [],
   hiddenDays = [],
+  openEventBookingEnabled = false,
 }) => {
   const { currentUser } = useAuth();
   const [activeSubTab, setActiveSubTab] = useState<'assign' | 'emails' | 'apis' | 'released' | 'backup'>('assign');
   const releasedRespawnsList = releasedRespawns;
   const [isExcelBackupOpen, setIsExcelBackupOpen] = useState(false);
   const [savingHiddenDays, setSavingHiddenDays] = useState(false);
+  const [savingOpenEventMode, setSavingOpenEventMode] = useState(false);
 
   const [guildHighscoresData, setGuildHighscoresData] = useState<any>(null);
   const [loadingGuildHs, setLoadingGuildHs] = useState(false);
@@ -117,7 +130,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
-  const [resetModalDay, setResetModalDay] = useState<HuntDay>('friday');
+  const [resetModalDay, setResetModalDay] = useState<HuntDay>(() => DAYS_CONFIG[0].key);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const handleToggleDayVisibility = async (dayKey: HuntDay) => {
@@ -150,6 +163,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setTimeout(() => setToastMessage(null), 4500);
     } finally {
       setSavingHiddenDays(false);
+    }
+  };
+
+  const handleToggleOpenEventBooking = async () => {
+    const nextEnabled = !openEventBookingEnabled;
+    setSavingOpenEventMode(true);
+    try {
+      await setOpenEventBookingMode(
+        nextEnabled,
+        reservations,
+        usersList,
+        currentUser?.email || 'admin'
+      );
+      setToastMessage(
+        nextEnabled
+          ? `Modo Evento Aberto ATIVADO! Membros com e-mail autorizado agora podem marcar até ${OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns por dia (incluindo fixos/planilhados). Admins e Leaders continuam sem limite.`
+          : 'Modo Evento Aberto DESATIVADO! Apenas Admins e Leaders podem realizar novas marcações.'
+      );
+      setTimeout(() => setToastMessage(null), 6000);
+    } catch (err: unknown) {
+      console.error(err);
+      const msg = err instanceof Error ? err.message : 'Erro ao atualizar Modo Evento Aberto.';
+      setToastMessage(msg);
+      setTimeout(() => setToastMessage(null), 5000);
+    } finally {
+      setSavingOpenEventMode(false);
     }
   };
 
@@ -718,7 +757,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 shrink-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-1.5 shrink-0">
           {DAYS_CONFIG.map(day => {
             const isHidden = hiddenDays.includes(day.key);
             const isLastVisible = !isHidden && DAYS_CONFIG.length - hiddenDays.length <= 1;
@@ -755,6 +794,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Modo Evento Aberto (Reservas Liberadas para Membros Autorizados até 3/dia) */}
+      <div className="mt-3.5 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-xl border shrink-0 ${
+              openEventBookingEnabled
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            {openEventBookingEnabled ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-black text-slate-900 dark:text-white">
+                Modo Evento Aberto (Reservas Liberadas)
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  openEventBookingEnabled
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800'
+                    : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {openEventBookingEnabled ? 'ATIVO • Até 3/dia' : 'DESATIVADO'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              Quando ativado, qualquer membro com e-mail autorizado no app pode marcar até{' '}
+              <strong>{OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns por dia</strong> (incluindo Planilhados/Fixos). Admins e Leaders não têm limite.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={savingOpenEventMode}
+          onClick={handleToggleOpenEventBooking}
+          className={`flex items-center justify-center gap-2 px-4 min-h-[42px] py-2 rounded-xl text-xs font-black border transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${
+            openEventBookingEnabled
+              ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60'
+              : 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-500/20'
+          }`}
+        >
+          {savingOpenEventMode ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+              <span>Sincronizando cotas...</span>
+            </>
+          ) : openEventBookingEnabled ? (
+            <>
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              <span>Desativar Modo Evento Aberto</span>
+            </>
+          ) : (
+            <>
+              <Unlock className="h-3.5 w-3.5 shrink-0" />
+              <span>Ativar Modo Evento Aberto</span>
+            </>
+          )}
+        </button>
       </div>
     </div>
 
@@ -1056,7 +1158,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60"
                                 >
                                   <span className="uppercase font-extrabold">
-                                    {b.day === 'friday' ? 'SEX' : b.day === 'saturday' ? 'SÁB' : 'DOM'}
+                                    {DAYS_CONFIG.find(d => d.key === b.day)?.shortLabel || b.day}
                                   </span>
                                   <span>{b.respawnName}</span>
                                   <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">({b.timeSlot})</span>
@@ -1065,7 +1167,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     onClick={async (e) => {
                                       e.stopPropagation();
                                       try {
-                                        await deleteReservation(b.id);
+                                        await deleteReservation(b.id, { isAdmin: true });
                                         setToastMessage(`Marcação de ${b.respawnName} (${b.timeSlot}) excluída.`);
                                         setTimeout(() => setToastMessage(null), 4000);
                                       } catch (err) {
@@ -1381,14 +1483,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Reiniciar Escala & Liberar Todos os Respawns
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-xl leading-relaxed">
-                    Ideal para o início de novos finais de semana. Você pode zerar a grade inteira ou apenas o dia que desejar.
+                    Ideal para o início de novos eventos (ex: Double XP 23/12 a 27/12). Você pode zerar a grade inteira ou apenas o dia que desejar, incluindo os Respaws Liberados.
                   </p>
                 </div>
               </div>
 
               <button
                 onClick={() => {
-                  setResetModalDay('friday');
+                  setResetModalDay(DAYS_CONFIG[0].key);
                   setIsResetModalOpen(true);
                 }}
                 className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 min-h-[44px] py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 shadow-md shadow-rose-500/20 transition-all cursor-pointer whitespace-nowrap shrink-0"
@@ -1475,7 +1577,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
 
           {/* Breakdown by Day Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             {DAYS_CONFIG.map(day => {
               const dayBookings = reservations.filter(r => r.day === day.key);
               const isHidden = hiddenDays.includes(day.key);
@@ -1832,7 +1934,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     {item.charName}
                   </span>
                   <span className="px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-[10px] font-extrabold uppercase text-blue-700 dark:text-blue-300 shrink-0">
-                    {item.day === 'friday' ? 'Sexta' : item.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                    {DAYS_CONFIG.find(d => d.key === item.day)?.shortLabel || item.day}
                   </span>
                 </div>
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -1874,7 +1976,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       {item.charName}
                     </td>
                     <td className="p-3 font-bold uppercase text-blue-600 dark:text-blue-400">
-                      {item.day === 'friday' ? 'Sexta-feira' : item.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                      {DAYS_CONFIG.find(d => d.key === item.day)?.label || item.day}
                     </td>
                     <td className="p-3 font-bold text-slate-800 dark:text-slate-200">
                       {item.respawnName}
@@ -2016,11 +2118,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <ResetScheduleModal
           currentDay={resetModalDay}
           reservations={reservations}
+          releasedRespawns={releasedRespawns}
           isOpen={isResetModalOpen}
           onClose={() => setIsResetModalOpen(false)}
           onSuccess={count => {
             setToastMessage(
-              `Operação realizada com sucesso! ${count} respawn(s) foram liberados e a grade está atualizada em tempo real.`
+              `Operação realizada com sucesso! ${count} registro(s) foram limpos (incluindo Respaws Liberados) e a grade está atualizada em tempo real.`
             );
             setTimeout(() => setToastMessage(null), 6000);
           }}

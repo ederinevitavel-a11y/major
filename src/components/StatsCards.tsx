@@ -1,6 +1,6 @@
 import React from 'react';
 import { HuntDay, Reservation, UserProfile } from '../types';
-import { NORMAL_RESPAWNS, NORMAL_TIME_SLOTS, THREE_HOUR_RESPAWNS, THREE_HOUR_TIME_SLOTS } from '../constants/guildData';
+import { DAYS_CONFIG, NORMAL_RESPAWNS, NORMAL_TIME_SLOTS, THREE_HOUR_RESPAWNS, THREE_HOUR_TIME_SLOTS } from '../constants/guildData';
 import { Flame, Clock, Users, CheckCircle2 } from 'lucide-react';
 
 interface StatsCardsProps {
@@ -16,7 +16,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   isAdmin = false,
   hiddenDays = [],
 }) => {
-  const visibleDayCount = Math.max(1, 3 - hiddenDays.length);
+  const visibleDayCount = Math.max(1, DAYS_CONFIG.length - hiddenDays.length);
   const visibleReservations = reservations.filter(r => !hiddenDays.includes(r.day));
   const totalNormalSlots = visibleDayCount * NORMAL_RESPAWNS.length * NORMAL_TIME_SLOTS.length;
   const total3hSlots = visibleDayCount * THREE_HOUR_RESPAWNS.length * THREE_HOUR_TIME_SLOTS.length;
@@ -42,7 +42,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
       <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 transition-all hover:shadow-md min-w-0">
         <div className="flex items-center justify-between mb-2 sm:mb-3 gap-1">
           <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 truncate">
-            {visibleDayCount === 3 ? 'Ocupação do Fds' : `Ocupação (${visibleDayCount} ${visibleDayCount === 1 ? 'Dia' : 'Dias'})`}
+            {visibleDayCount === DAYS_CONFIG.length ? 'Ocupação (23–27/12)' : `Ocupação (${visibleDayCount} ${visibleDayCount === 1 ? 'Dia' : 'Dias'})`}
           </span>
           <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
             <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

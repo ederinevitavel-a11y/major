@@ -16,9 +16,26 @@ import {
   arrayRemove,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase/config';
-import { AllowedEmail, Reservation, ReservationSlot, ReservationDetails, UserProfile, MemberDirectoryProfile, HuntDay, DoubleXpSettings, DoubleXpRecord, CustomRespawn, ReleasedRespawn, LfgPost, SpecialRespawnsBackup } from '../types';
+import {
+  AllowedEmail,
+  Reservation,
+  ReservationSlot,
+  ReservationDetails,
+  UserProfile,
+  MemberDirectoryProfile,
+  HuntDay,
+  DoubleXpSettings,
+  DoubleXpRecord,
+  CustomRespawn,
+  ReleasedRespawn,
+  LfgPost,
+  SpecialRespawnsBackup,
+  OpenEventBookingSettings,
+  UserDailyQuota,
+} from '../types';
 import {
   SUPER_ADMIN_EMAIL,
+  OPEN_EVENT_MAX_SLOTS_PER_DAY,
   parseSlotRange,
   PLANILHADOS_RESPAWNS,
   THREE_HOUR_RESPAWNS,
@@ -829,15 +846,122 @@ async function resolveOwnerSharedWith(userUid: string): Promise<string[]> {
   return [];
 }
 
-export async function setReservation(reservation: Reservation): Promise<void> {
+function getDailyQuotaDocId(uid: string, day: HuntDay): string {
+  return `${uid}_${day}`;
+}
+
+export async function setReservation(
+  reservation: Reservation,
+  options?: { isUnlimitedBooker?: boolean; isAdmin?: boolean }
+): Promise<void> {
   const pathSlot = `reservations/${reservation.id}`;
   try {
-    const sharedViewerUids = sanitizeUidList(
-      reservation.sharedViewerUids ?? (await resolveOwnerSharedWith(reservation.userUid)),
-      reservation.userUid
-    );
+    const nowIso = new Date().toISOString();
+    const [sharedViewerUids, existingSlotSnap] = await Promise.all([
+      Promise.resolve(
+        sanitizeUidList(
+          reservation.sharedViewerUids ?? (await resolveOwnerSharedWith(reservation.userUid)),
+          reservation.userUid
+        )
+      ),
+      getDoc(doc(db, 'reservations', reservation.id)),
+    ]);
     const partyMemberUids = sanitizeUidList(reservation.partyMemberUids, reservation.userUid);
+
+    const prevSlotData = existingSlotSnap.exists()
+      ? (existingSlotSnap.data() as Partial<ReservationSlot>)
+      : null;
+    const prevOwnerUid = prevSlotData?.userUid;
+    const prevDay = prevSlotData?.day;
+
+    // Regular owner (or Leader) updating notes/party on their own already-stored reservation:
+    // update ONLY reservation_details so Firestore update rules and quota remain intact.
+    if (
+      !options?.isAdmin &&
+      existingSlotSnap.exists() &&
+      prevOwnerUid === reservation.userUid &&
+      prevDay === reservation.day
+    ) {
+      await updateDoc(
+        doc(db, 'reservation_details', reservation.id),
+        cleanData({
+          partyMembers: reservation.partyMembers || '',
+          partyMemberUids,
+          sharedViewerUids,
+          isPublicVisibility: false,
+          notes: reservation.notes || '',
+          updatedAt: nowIso,
+        })
+      );
+      return;
+    }
+
     const batch = writeBatch(db);
+
+    const hasRealOwnerUid = Boolean(
+      reservation.userUid && !reservation.userUid.startsWith('fixed-')
+    );
+    if (hasRealOwnerUid) {
+      const quotaId = getDailyQuotaDocId(reservation.userUid, reservation.day);
+      const quotaRef = doc(db, 'user_daily_quotas', quotaId);
+      const quotaSnap = await getDoc(quotaRef);
+      const existingQuota = quotaSnap.exists()
+        ? (quotaSnap.data() as Partial<UserDailyQuota>)
+        : null;
+      const existingSlotIds = Array.isArray(existingQuota?.slotIds)
+        ? existingQuota.slotIds.filter((s): s is string => typeof s === 'string' && s.length > 0)
+        : [];
+
+      if (
+        !options?.isUnlimitedBooker &&
+        !existingSlotIds.includes(reservation.id) &&
+        existingSlotIds.length >= OPEN_EVENT_MAX_SLOTS_PER_DAY
+      ) {
+        throw new Error(
+          `Limite diário de ${OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns atingido para este dia (incluindo planilhados/fixos).`
+        );
+      }
+
+      if (!quotaSnap.exists()) {
+        batch.set(quotaRef, {
+          id: quotaId,
+          userUid: reservation.userUid,
+          day: reservation.day,
+          slotIds: [reservation.id],
+          updatedAt: nowIso,
+        });
+      } else if (!existingSlotIds.includes(reservation.id)) {
+        batch.update(quotaRef, {
+          slotIds: [...existingSlotIds, reservation.id],
+          lastReleasedSlotId: deleteField(),
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    // If Admin reassigned this slot from a previous owner or moved its day, release the old quota entry
+    if (
+      prevOwnerUid &&
+      !prevOwnerUid.startsWith('fixed-') &&
+      prevDay &&
+      (prevOwnerUid !== reservation.userUid || prevDay !== reservation.day)
+    ) {
+      const prevQuotaId = getDailyQuotaDocId(prevOwnerUid, prevDay);
+      const prevQuotaRef = doc(db, 'user_daily_quotas', prevQuotaId);
+      const prevQuotaSnap = await getDoc(prevQuotaRef);
+      if (prevQuotaSnap.exists()) {
+        const prevSlotIds = Array.isArray(prevQuotaSnap.data()?.slotIds)
+          ? (prevQuotaSnap.data().slotIds as string[])
+          : [];
+        if (prevSlotIds.includes(reservation.id)) {
+          batch.update(prevQuotaRef, {
+            slotIds: prevSlotIds.filter(id => id !== reservation.id),
+            lastReleasedSlotId: reservation.id,
+            updatedAt: nowIso,
+          });
+        }
+      }
+    }
 
     // 1. Public anonymous slot (strictly no charName, no partyMembers, no notes)
     const publicSlot: Record<string, unknown> = {
@@ -850,7 +974,7 @@ export async function setReservation(reservation: Reservation): Promise<void> {
       isOccupied: true,
       isPublicVisibility: false,
       partyMemberUids,
-      reservedAt: reservation.reservedAt || new Date().toISOString(),
+      reservedAt: reservation.reservedAt || nowIso,
       releasedRespawnId: reservation.releasedRespawnId,
     };
 
@@ -865,17 +989,21 @@ export async function setReservation(reservation: Reservation): Promise<void> {
       sharedViewerUids,
       isPublicVisibility: false,
       notes: reservation.notes || '',
-      createdAt: reservation.reservedAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: reservation.reservedAt || nowIso,
+      updatedAt: nowIso,
       releasedRespawnId: reservation.releasedRespawnId,
     };
 
     batch.set(doc(db, 'reservations', reservation.id), cleanData(publicSlot));
     batch.set(doc(db, 'reservation_details', reservation.id), cleanData(privateDetails));
-    if (reservation.id.startsWith('fixed-') || DEFAULT_FIXED_SCHEDULE.some(f => f.id === reservation.id)) {
+    if (
+      options?.isAdmin &&
+      (reservation.id.startsWith('fixed-') ||
+        DEFAULT_FIXED_SCHEDULE.some(f => f.id === reservation.id))
+    ) {
       batch.set(
         doc(db, 'settings', 'deleted_fixed_reservations'),
-        { ids: arrayRemove(reservation.id), updatedAt: new Date().toISOString() },
+        { ids: arrayRemove(reservation.id), updatedAt: nowIso },
         { merge: true }
       );
     }
@@ -886,17 +1014,28 @@ export async function setReservation(reservation: Reservation): Promise<void> {
   }
 }
 
-export async function deleteReservation(reservationId: string): Promise<void> {
+export async function deleteReservation(
+  reservationId: string,
+  options?: { isAdmin?: boolean; fallbackOwnerUid?: string; fallbackDay?: HuntDay }
+): Promise<void> {
   const path = `reservations/${reservationId}`;
   const isFixedScheduleItem =
     reservationId.startsWith('fixed-') ||
     DEFAULT_FIXED_SCHEDULE.some(f => f.id === reservationId);
 
   try {
+    const nowIso = new Date().toISOString();
     const [slotSnap, detailSnap] = await Promise.all([
       getDoc(doc(db, 'reservations', reservationId)),
       getDoc(doc(db, 'reservation_details', reservationId)),
     ]);
+
+    const ownerUid = slotSnap.exists()
+      ? (slotSnap.data()?.userUid as string | undefined)
+      : options?.fallbackOwnerUid;
+    const day = slotSnap.exists()
+      ? (slotSnap.data()?.day as HuntDay | undefined)
+      : options?.fallbackDay;
 
     const batch = writeBatch(db);
     let hasOps = false;
@@ -909,10 +1048,30 @@ export async function deleteReservation(reservationId: string): Promise<void> {
       batch.delete(doc(db, 'reservation_details', reservationId));
       hasOps = true;
     }
-    if (isFixedScheduleItem) {
+
+    if (ownerUid && !ownerUid.startsWith('fixed-') && day) {
+      const quotaId = getDailyQuotaDocId(ownerUid, day);
+      const quotaRef = doc(db, 'user_daily_quotas', quotaId);
+      const quotaSnap = await getDoc(quotaRef);
+      if (quotaSnap.exists()) {
+        const currentIds = Array.isArray(quotaSnap.data()?.slotIds)
+          ? (quotaSnap.data().slotIds as string[])
+          : [];
+        if (currentIds.includes(reservationId)) {
+          batch.update(quotaRef, {
+            slotIds: currentIds.filter(id => id !== reservationId),
+            lastReleasedSlotId: reservationId,
+            updatedAt: nowIso,
+          });
+          hasOps = true;
+        }
+      }
+    }
+
+    if (isFixedScheduleItem && options?.isAdmin !== false) {
       batch.set(
         doc(db, 'settings', 'deleted_fixed_reservations'),
-        { ids: arrayUnion(reservationId), updatedAt: new Date().toISOString() },
+        { ids: arrayUnion(reservationId), updatedAt: nowIso },
         { merge: true }
       );
       hasOps = true;
@@ -930,11 +1089,25 @@ export async function deleteReservation(reservationId: string): Promise<void> {
 export async function clearAllReservations(dayFilter?: HuntDay): Promise<number> {
   const path = 'reservations';
   try {
-    const snap = await getDocs(collection(db, path));
+    const [snap, quotasSnap, releasedSnap] = await Promise.all([
+      getDocs(collection(db, path)),
+      getDocs(collection(db, 'user_daily_quotas')),
+      getDocs(collection(db, 'released_respawns')),
+    ]);
     const toDelete = snap.docs.filter(d => {
       if (!dayFilter) return true;
       const data = d.data();
       return data.day === dayFilter;
+    });
+
+    const quotasToDelete = quotasSnap.docs.filter(d => {
+      if (!dayFilter) return true;
+      return d.data()?.day === dayFilter;
+    });
+
+    const releasedToDelete = releasedSnap.docs.filter(d => {
+      if (!dayFilter) return true;
+      return d.data()?.day === dayFilter;
     });
 
     const fixedIdsForScope = DEFAULT_FIXED_SCHEDULE.filter(
@@ -952,6 +1125,24 @@ export async function clearAllReservations(dayFilter?: HuntDay): Promise<number>
       await batch.commit();
     }
 
+    for (let i = 0; i < quotasToDelete.length; i += batchSize) {
+      const chunk = quotasToDelete.slice(i, i + batchSize);
+      const batch = writeBatch(db);
+      chunk.forEach(qSnap => {
+        batch.delete(qSnap.ref);
+      });
+      await batch.commit();
+    }
+
+    for (let i = 0; i < releasedToDelete.length; i += batchSize) {
+      const chunk = releasedToDelete.slice(i, i + batchSize);
+      const batch = writeBatch(db);
+      chunk.forEach(rSnap => {
+        batch.delete(rSnap.ref);
+      });
+      await batch.commit();
+    }
+
     if (fixedIdsForScope.length > 0) {
       await setDoc(
         doc(db, 'settings', 'deleted_fixed_reservations'),
@@ -960,7 +1151,7 @@ export async function clearAllReservations(dayFilter?: HuntDay): Promise<number>
       );
     }
 
-    return toDelete.length + fixedIdsForScope.length;
+    return toDelete.length + fixedIdsForScope.length + releasedToDelete.length;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
     throw error;
@@ -1343,7 +1534,7 @@ export async function updateSystemStatus(status: { lastAutoSyncDate: string }): 
 }
 
 // ---- HIDDEN DAYS VISIBILITY (ADMIN) ----
-const VALID_HUNT_DAYS: HuntDay[] = ['friday', 'saturday', 'sunday'];
+const VALID_HUNT_DAYS: HuntDay[] = ['wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 function sanitizeHiddenDays(raw: unknown): HuntDay[] {
   if (!Array.isArray(raw)) return [];
@@ -1394,6 +1585,139 @@ export async function saveHiddenDays(hiddenDays: HuntDay[], updatedBy?: string):
       cleanData({
         hiddenDays: unique,
         updatedBy: updatedBy || 'admin',
+        updatedAt: new Date().toISOString(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+
+// ---- OPEN EVENT BOOKING MODE (ADMIN TOGGLE + DAILY QUOTA SYNC) ----
+export function subscribeToOpenEventBooking(
+  callback: (settings: OpenEventBookingSettings) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'settings/open_event_booking';
+  return onSnapshot(
+    doc(db, 'settings', 'open_event_booking'),
+    snapshot => {
+      if (!snapshot.exists()) {
+        callback({ enabled: false, maxSlotsPerDay: OPEN_EVENT_MAX_SLOTS_PER_DAY });
+        return;
+      }
+      const data = snapshot.data() as Partial<OpenEventBookingSettings>;
+      callback({
+        enabled: Boolean(data?.enabled),
+        maxSlotsPerDay:
+          typeof data?.maxSlotsPerDay === 'number' && data.maxSlotsPerDay >= 1
+            ? data.maxSlotsPerDay
+            : OPEN_EVENT_MAX_SLOTS_PER_DAY,
+        updatedBy: data?.updatedBy,
+        updatedAt: data?.updatedAt,
+      });
+    },
+    error => {
+      if (onError) onError(error);
+      console.warn(`Open event booking subscription error (${path}):`, error);
+    }
+  );
+}
+
+export async function syncAllUserDailyQuotas(
+  reservationsList: Reservation[],
+  usersList: UserProfile[]
+): Promise<number> {
+  const nowIso = new Date().toISOString();
+  const userByChar = new Map<string, UserProfile>();
+  usersList.forEach(u => {
+    if (u.charName && u.uid) {
+      userByChar.set(u.charName.trim().toLowerCase(), u);
+      userByChar.set(getCanonicalPlayerName(u.charName).toLowerCase(), u);
+    }
+  });
+
+  const quotaMap = new Map<string, { userUid: string; day: HuntDay; slotIds: Set<string> }>();
+
+  reservationsList.forEach(r => {
+    if (!r.id || !r.day || !VALID_HUNT_DAYS.includes(r.day)) return;
+    let resolvedUid = r.userUid;
+    if (!resolvedUid || resolvedUid.startsWith('fixed-')) {
+      const cleanName = (r.charName || '').trim().toLowerCase();
+      const canonicalName = r.charName ? getCanonicalPlayerName(r.charName).toLowerCase() : '';
+      const matched =
+        (cleanName ? userByChar.get(cleanName) : undefined) ||
+        (canonicalName ? userByChar.get(canonicalName) : undefined);
+      if (matched?.uid) {
+        resolvedUid = matched.uid;
+      }
+    }
+    if (!resolvedUid || resolvedUid.startsWith('fixed-')) return;
+
+    const quotaId = getDailyQuotaDocId(resolvedUid, r.day);
+    if (!quotaMap.has(quotaId)) {
+      quotaMap.set(quotaId, { userUid: resolvedUid, day: r.day, slotIds: new Set() });
+    }
+    quotaMap.get(quotaId)!.slotIds.add(r.id);
+  });
+
+  const existingSnap = await getDocs(collection(db, 'user_daily_quotas'));
+  const ops: Array<{ type: 'set' | 'delete'; ref: ReturnType<typeof doc>; data?: Record<string, unknown> }> = [];
+
+  existingSnap.docs.forEach(d => {
+    if (!quotaMap.has(d.id)) {
+      ops.push({ type: 'delete', ref: d.ref });
+    }
+  });
+
+  quotaMap.forEach((entry, quotaId) => {
+    ops.push({
+      type: 'set',
+      ref: doc(db, 'user_daily_quotas', quotaId),
+      data: {
+        id: quotaId,
+        userUid: entry.userUid,
+        day: entry.day,
+        slotIds: Array.from(entry.slotIds),
+        updatedAt: nowIso,
+      },
+    });
+  });
+
+  const chunkSize = 200;
+  for (let i = 0; i < ops.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + chunkSize).forEach(op => {
+      if (op.type === 'delete') {
+        batch.delete(op.ref);
+      } else if (op.data) {
+        batch.set(op.ref, op.data);
+      }
+    });
+    await batch.commit();
+  }
+
+  return quotaMap.size;
+}
+
+export async function setOpenEventBookingMode(
+  enabled: boolean,
+  reservationsList: Reservation[],
+  usersList: UserProfile[],
+  updatedBy?: string
+): Promise<void> {
+  const path = 'settings/open_event_booking';
+  try {
+    if (enabled) {
+      await syncAllUserDailyQuotas(reservationsList, usersList);
+    }
+    await setDoc(
+      doc(db, 'settings', 'open_event_booking'),
+      cleanData({
+        enabled,
+        maxSlotsPerDay: OPEN_EVENT_MAX_SLOTS_PER_DAY,
+        updatedBy: (updatedBy || 'admin').slice(0, 120),
         updatedAt: new Date().toISOString(),
       })
     );
@@ -1490,7 +1814,8 @@ export async function addReleasedRespawn(data: Omit<ReleasedRespawn, 'id'>): Pro
 
 export async function claimReleasedRespawn(
   releasedItem: ReleasedRespawn,
-  reservation: Reservation
+  reservation: Reservation,
+  options?: { enforceDailyQuota?: boolean; isUnlimitedBooker?: boolean }
 ): Promise<void> {
   const path = `released_respawns/${releasedItem.id}`;
   const targetReservationId = releasedItem.claimReservationId || reservation.id;
@@ -1502,6 +1827,45 @@ export async function claimReleasedRespawn(
     const partyMemberUids = sanitizeUidList(reservation.partyMemberUids, reservation.userUid);
     const batch = writeBatch(db);
     const nowIso = new Date().toISOString();
+
+    if (
+      options?.enforceDailyQuota &&
+      reservation.userUid &&
+      !reservation.userUid.startsWith('fixed-')
+    ) {
+      const quotaId = getDailyQuotaDocId(reservation.userUid, reservation.day);
+      const quotaRef = doc(db, 'user_daily_quotas', quotaId);
+      const quotaSnap = await getDoc(quotaRef);
+      const existingSlotIds = quotaSnap.exists() && Array.isArray(quotaSnap.data()?.slotIds)
+        ? (quotaSnap.data().slotIds as string[])
+        : [];
+
+      if (
+        !options?.isUnlimitedBooker &&
+        !existingSlotIds.includes(targetReservationId) &&
+        existingSlotIds.length >= OPEN_EVENT_MAX_SLOTS_PER_DAY
+      ) {
+        throw new Error(
+          `Limite diário de ${OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns atingido para este dia (incluindo planilhados/fixos).`
+        );
+      }
+
+      if (!quotaSnap.exists()) {
+        batch.set(quotaRef, {
+          id: quotaId,
+          userUid: reservation.userUid,
+          day: reservation.day,
+          slotIds: [targetReservationId],
+          updatedAt: nowIso,
+        });
+      } else if (!existingSlotIds.includes(targetReservationId)) {
+        batch.update(quotaRef, {
+          slotIds: [...existingSlotIds, targetReservationId],
+          lastReleasedSlotId: deleteField(),
+          updatedAt: nowIso,
+        });
+      }
+    }
 
     const publicSlot: Record<string, unknown> = {
       id: targetReservationId,
@@ -1903,6 +2267,32 @@ export async function reconcileFixedReservationsWithUsers(
           isPublicVisibility: false,
           updatedAt: new Date().toISOString(),
         });
+      }
+      if (r.day && VALID_HUNT_DAYS.includes(r.day)) {
+        const quotaId = getDailyQuotaDocId(matched.uid, r.day);
+        const quotaRef = doc(db, 'user_daily_quotas', quotaId);
+        const quotaSnap = await getDoc(quotaRef);
+        const nowIso = new Date().toISOString();
+        if (!quotaSnap.exists()) {
+          batch.set(quotaRef, {
+            id: quotaId,
+            userUid: matched.uid,
+            day: r.day,
+            slotIds: [r.id],
+            updatedAt: nowIso,
+          });
+        } else {
+          const prevIds = Array.isArray(quotaSnap.data()?.slotIds)
+            ? (quotaSnap.data().slotIds as string[])
+            : [];
+          if (!prevIds.includes(r.id)) {
+            batch.update(quotaRef, {
+              slotIds: [...prevIds, r.id],
+              lastReleasedSlotId: deleteField(),
+              updatedAt: nowIso,
+            });
+          }
+        }
       }
       await batch.commit();
       updated += 1;

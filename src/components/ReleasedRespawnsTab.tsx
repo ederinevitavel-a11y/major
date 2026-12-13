@@ -11,14 +11,22 @@ import {
   Loader2,
   Check,
   UserCheck,
+  AlertCircle,
 } from 'lucide-react';
-import { DAYS_CONFIG, RANK_METADATA } from '../constants/guildData';
+import {
+  DAYS_CONFIG,
+  RANK_METADATA,
+  OPEN_EVENT_MAX_SLOTS_PER_DAY,
+  getCanonicalPlayerName,
+} from '../constants/guildData';
 import { useAuth } from '../context/AuthContext';
 import { claimReleasedRespawn } from '../services/firestoreService';
 
 interface ReleasedRespawnsTabProps {
   releasedList: ReleasedRespawn[];
   usersList: UserProfile[];
+  reservations?: Reservation[];
+  openEventBookingEnabled?: boolean;
   hiddenDays?: HuntDay[];
   onNavigateToSchedule: (day?: HuntDay, respawnName?: string) => void;
 }
@@ -26,10 +34,13 @@ interface ReleasedRespawnsTabProps {
 export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
   releasedList,
   usersList,
+  reservations = [],
+  openEventBookingEnabled = false,
   hiddenDays = [],
   onNavigateToSchedule,
 }) => {
-  const { userProfile } = useAuth();
+  const { userProfile, isAdmin } = useAuth();
+  const isUnlimitedBooker = isAdmin || userProfile?.rank === 'Leader';
   const visibleDaysConfig = DAYS_CONFIG.filter(d => !hiddenDays.includes(d.key));
   const safeVisibleDays = visibleDaysConfig.length > 0 ? visibleDaysConfig : DAYS_CONFIG;
 
@@ -83,13 +94,54 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
 
   // Statistics
   const dayCounts: Record<HuntDay, number> = {
+    wednesday: visibleReleasedList.filter(r => r.day === 'wednesday').length,
+    thursday: visibleReleasedList.filter(r => r.day === 'thursday').length,
     friday: visibleReleasedList.filter(r => r.day === 'friday').length,
     saturday: visibleReleasedList.filter(r => r.day === 'saturday').length,
     sunday: visibleReleasedList.filter(r => r.day === 'sunday').length,
   };
 
+  const getMyDayReservationCount = (day: HuntDay): number => {
+    if (!userProfile) return 0;
+    const myName = (userProfile.charName || '').trim().toLowerCase();
+    const myCanonical = userProfile.charName
+      ? getCanonicalPlayerName(userProfile.charName).toLowerCase()
+      : '';
+    return reservations.filter(r => {
+      if (r.day !== day) return false;
+      if (r.userUid === userProfile.uid) return true;
+      if (r.userUid?.startsWith('fixed-') && r.charName && myName) {
+        const resName = r.charName.trim().toLowerCase();
+        const resCanonical = getCanonicalPlayerName(r.charName).toLowerCase();
+        return (
+          resName === myName ||
+          resCanonical === myName ||
+          resName === myCanonical ||
+          resCanonical === myCanonical
+        );
+      }
+      return false;
+    }).length;
+  };
+
+  const claimingItemDayCount = claimingItem ? getMyDayReservationCount(claimingItem.day) : 0;
+  const claimingBlockedByQuota = Boolean(
+    claimingItem &&
+      openEventBookingEnabled &&
+      !isUnlimitedBooker &&
+      claimingItemDayCount >= OPEN_EVENT_MAX_SLOTS_PER_DAY
+  );
+
   const handleConfirmClaim = async () => {
     if (!claimingItem || !userProfile) return;
+    if (claimingBlockedByQuota) {
+      setClaimToast(
+        `Limite diário de ${OPEN_EVENT_MAX_SLOTS_PER_DAY} respawns atingido para este dia (incluindo planilhados/fixos).`
+      );
+      setTimeout(() => setClaimToast(null), 4500);
+      return;
+    }
+
     setIsSubmittingClaim(true);
 
     try {
@@ -113,14 +165,21 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
       };
 
       // Atomically claim the slot (creates reservation + details and removes released_respawn)
-      await claimReleasedRespawn(claimingItem, newReservation);
+      await claimReleasedRespawn(claimingItem, newReservation, {
+        enforceDailyQuota: Boolean(openEventBookingEnabled),
+        isUnlimitedBooker,
+      });
 
       setClaimToast(`Respawn "${claimingItem.respawnName}" (${claimingItem.timeSlot}) reservado com sucesso! Agora é seu na aba Respaws.`);
       setTimeout(() => setClaimToast(null), 4500);
       setClaimingItem(null);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Erro ao aceitar respawn liberado:', err);
-      setClaimToast('Ocorreu um erro ao aceitar este respawn. Tente novamente.');
+      const msg =
+        err instanceof Error && err.message.includes('Limite diário')
+          ? err.message
+          : 'Ocorreu um erro ao aceitar este respawn. Tente novamente.';
+      setClaimToast(msg);
       setTimeout(() => setClaimToast(null), 4500);
     } finally {
       setIsSubmittingClaim(false);
@@ -174,7 +233,9 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
               ? 'grid-cols-2'
               : safeVisibleDays.length === 2
               ? 'grid-cols-3'
-              : 'grid-cols-2 sm:grid-cols-4'
+              : safeVisibleDays.length === 3
+              ? 'grid-cols-2 sm:grid-cols-4'
+              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
           }`}
         >
           <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 backdrop-blur-xs">
@@ -189,14 +250,18 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
 
           {safeVisibleDays.map(day => {
             const labelColor =
-              day.key === 'friday'
+              day.key === 'wednesday'
+                ? 'text-cyan-300'
+                : day.key === 'thursday'
+                ? 'text-emerald-300'
+                : day.key === 'friday'
                 ? 'text-blue-300'
                 : day.key === 'saturday'
                 ? 'text-purple-300'
                 : 'text-amber-300';
             return (
               <div key={day.key} className="rounded-2xl bg-white/5 border border-white/10 p-3.5 backdrop-blur-xs">
-                <span className={`text-[11px] font-bold ${labelColor} uppercase tracking-wider block`}>
+                <span className={`text-[11px] font-bold ${labelColor} uppercase tracking-wider block truncate`}>
                   {day.label}
                 </span>
                 <div className="text-2xl font-black text-white mt-1">
@@ -300,7 +365,17 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
             const rankMeta = user ? RANK_METADATA[user.rank] : null;
 
             const dayConfig = DAYS_CONFIG.find(d => d.key === item.day);
-            const dayLabel = dayConfig?.label || (item.day === 'friday' ? 'Sexta-feira' : item.day === 'saturday' ? 'Sábado' : 'Domingo');
+            const dayLabel = dayConfig?.label || item.day;
+            const dayBadgeClass =
+              item.day === 'wednesday'
+                ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800'
+                : item.day === 'thursday'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                : item.day === 'friday'
+                ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
+                : item.day === 'saturday'
+                ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
+                : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800';
 
             return (
               <div
@@ -310,13 +385,7 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
                 {/* Card Top: Badges */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black font-mono border ${
-                      item.day === 'friday'
-                        ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
-                        : item.day === 'saturday'
-                        ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800'
-                        : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-                    }`}>
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black font-mono border ${dayBadgeClass}`}>
                       <Calendar className="h-3 w-3" />
                       <span>{dayLabel}</span>
                     </span>
@@ -419,7 +488,7 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-slate-400 shrink-0">Dia:</span>
                 <span className="font-bold text-slate-700 dark:text-slate-300">
-                  {claimingItem.day === 'friday' ? 'Sexta-feira' : claimingItem.day === 'saturday' ? 'Sábado' : 'Domingo'}
+                  {DAYS_CONFIG.find(d => d.key === claimingItem.day)?.label || claimingItem.day}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-700/60 pt-2">
@@ -428,9 +497,18 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Ao dar o aceite, esta reserva passará imediatamente para o seu personagem <strong className="text-slate-900 dark:text-white">{userProfile?.charName}</strong> e o horário ficará <strong className="text-emerald-600 dark:text-emerald-400">ocupado</strong> na Agenda geral.
-            </p>
+            {claimingBlockedByQuota ? (
+              <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200">
+                <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  Você já atingiu o limite de <strong>{OPEN_EVENT_MAX_SLOTS_PER_DAY} marcações</strong> neste dia (incluindo fixos/planilhados). Libere um de seus horários em <strong>Meus Controles</strong> para poder aceitar este respawn.
+                </span>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Ao dar o aceite, esta reserva passará imediatamente para o seu personagem <strong className="text-slate-900 dark:text-white">{userProfile?.charName}</strong> e o horário ficará <strong className="text-emerald-600 dark:text-emerald-400">ocupado</strong> na Agenda geral.
+              </p>
+            )}
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-2">
               <button
@@ -443,9 +521,9 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isSubmittingClaim}
+                disabled={isSubmittingClaim || claimingBlockedByQuota}
                 onClick={handleConfirmClaim}
-                className="w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 disabled:opacity-50 transition-all cursor-pointer"
+                className="w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 {isSubmittingClaim ? (
                   <>

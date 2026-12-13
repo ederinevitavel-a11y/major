@@ -104,7 +104,7 @@ service cloud.firestore {
     }
 
     function isValidDay(day) {
-      return day in ['friday', 'saturday', 'sunday'];
+      return day in ['wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
     }
 
     function isValidSlotType(slotType) {
@@ -230,8 +230,8 @@ service cloud.firestore {
         data.level is number && data.level >= 1 && data.level <= 10000 &&
         data.vocation is string && data.vocation.size() >= 1 && data.vocation.size() <= 40 &&
         data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 30 &&
-        data.days is list && data.days.size() >= 1 && data.days.size() <= 3 &&
-        data.days.hasOnly(['friday', 'saturday', 'sunday']) &&
+        data.days is list && data.days.size() >= 1 && data.days.size() <= 5 &&
+        data.days.hasOnly(['wednesday', 'thursday', 'friday', 'saturday', 'sunday']) &&
         (!('timeSlots' in data) || (data.timeSlots is string && data.timeSlots.size() <= 120)) &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 160)) &&
         (!('rank' in data) || (data.rank is string && data.rank.size() <= 30)) &&
@@ -242,18 +242,22 @@ service cloud.firestore {
     function isValidDoubleXpRecord(data, recordId) {
       return data.keys().hasAll(['uid', 'charName', 'totalExp']) &&
         data.keys().hasOnly([
-          'uid', 'charName', 'fridayExp', 'saturdayExp', 'sundayExp',
-          'totalExp', 'fridayDate', 'saturdayDate', 'sundayDate',
+          'uid', 'charName', 'wednesdayExp', 'thursdayExp', 'fridayExp', 'saturdayExp', 'sundayExp',
+          'totalExp', 'wednesdayDate', 'thursdayDate', 'fridayDate', 'saturdayDate', 'sundayDate',
           'targetExp', 'startExp', 'lastCapturedAt'
         ]) &&
         data.uid == recordId &&
         data.charName is string && data.charName.size() <= 60 &&
         data.totalExp is number && data.totalExp >= 0 &&
+        (!('wednesdayExp' in data) || (data.wednesdayExp is number && data.wednesdayExp >= 0)) &&
+        (!('thursdayExp' in data) || (data.thursdayExp is number && data.thursdayExp >= 0)) &&
         (!('fridayExp' in data) || (data.fridayExp is number && data.fridayExp >= 0)) &&
         (!('saturdayExp' in data) || (data.saturdayExp is number && data.saturdayExp >= 0)) &&
         (!('sundayExp' in data) || (data.sundayExp is number && data.sundayExp >= 0)) &&
         (!('targetExp' in data) || (data.targetExp is number && data.targetExp >= 0)) &&
         (!('startExp' in data) || (data.startExp is number && data.startExp >= 0)) &&
+        (!('wednesdayDate' in data) || (data.wednesdayDate is string && data.wednesdayDate.size() <= 64)) &&
+        (!('thursdayDate' in data) || (data.thursdayDate is string && data.thursdayDate.size() <= 64)) &&
         (!('fridayDate' in data) || (data.fridayDate is string && data.fridayDate.size() <= 64)) &&
         (!('saturdayDate' in data) || (data.saturdayDate is string && data.saturdayDate.size() <= 64)) &&
         (!('sundayDate' in data) || (data.sundayDate is string && data.sundayDate.size() <= 64)) &&
@@ -281,6 +285,57 @@ service cloud.firestore {
         !existsAfter(/databases/$(database)/documents/released_respawns/$(detailData.releasedRespawnId)) &&
         existsAfter(/databases/$(database)/documents/reservations/$(detailData.id)) &&
         getAfter(/databases/$(database)/documents/reservations/$(detailData.id)).data.userUid == request.auth.uid;
+    }
+
+    function isOpenEventBookingEnabled() {
+      return exists(/databases/$(database)/documents/settings/open_event_booking) &&
+        get(/databases/$(database)/documents/settings/open_event_booking).data.enabled == true;
+    }
+
+    function isValidOpenEventBookingSettings(data) {
+      return data.keys().hasAll(['enabled', 'maxSlotsPerDay']) &&
+        data.keys().hasOnly(['enabled', 'maxSlotsPerDay', 'updatedBy', 'updatedAt']) &&
+        data.enabled is bool &&
+        data.maxSlotsPerDay is number &&
+        data.maxSlotsPerDay >= 1 &&
+        data.maxSlotsPerDay <= 24 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidUserDailyQuota(data, quotaId) {
+      return data.keys().hasAll(['id', 'userUid', 'day', 'slotIds', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userUid', 'day', 'slotIds', 'lastReleasedSlotId', 'updatedAt']) &&
+        data.id == quotaId &&
+        data.userUid is string &&
+        data.userUid.size() >= 1 &&
+        data.userUid.size() <= 128 &&
+        isValidDay(data.day) &&
+        quotaId == data.userUid + '_' + data.day &&
+        data.slotIds is list &&
+        data.slotIds.size() <= 100 &&
+        (data.slotIds.size() == 0 || data.slotIds[0] is string) &&
+        (!('lastReleasedSlotId' in data) || (data.lastReleasedSlotId is string && isValidId(data.lastReleasedSlotId))) &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64;
+    }
+
+    function isValidOpenEventQuotaCreate(resData, reservationId) {
+      return isOpenEventBookingEnabled() &&
+        resData.userUid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)) &&
+        getAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)).data.userUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)).data.day == resData.day &&
+        getAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)).data.slotIds is list &&
+        getAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)).data.slotIds.size() <= 3 &&
+        reservationId in getAfter(/databases/$(database)/documents/user_daily_quotas/$(request.auth.uid + '_' + resData.day)).data.slotIds;
+    }
+
+    function isValidOpenEventDetailCreate(detailData, reservationId) {
+      return isOpenEventBookingEnabled() &&
+        detailData.userUid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/reservations/$(reservationId)) &&
+        getAfter(/databases/$(database)/documents/reservations/$(reservationId)).data.userUid == request.auth.uid;
     }
 
     // ---- COLLECTION RULES ----
@@ -376,7 +431,8 @@ service cloud.firestore {
         (!('isPublicVisibility' in incoming()) || incoming().isPublicVisibility == false) &&
         (isAdmin() ||
          (isLeader() && incoming().userUid == request.auth.uid) ||
-         isValidAtomicClaim(incoming()));
+         isValidOpenEventQuotaCreate(incoming(), reservationId) ||
+         (isValidAtomicClaim(incoming()) && (!isOpenEventBookingEnabled() || isValidOpenEventQuotaCreate(incoming(), reservationId))));
       allow update: if isWhitelisted() &&
         isValidId(reservationId) &&
         isValidReservationSlot(incoming(), reservationId) &&
@@ -417,6 +473,7 @@ service cloud.firestore {
         (!('isPublicVisibility' in incoming()) || incoming().isPublicVisibility == false) &&
         (isAdmin() ||
          (isLeader() && incoming().userUid == request.auth.uid) ||
+         isValidOpenEventDetailCreate(incoming(), reservationId) ||
          isValidAtomicDetailClaim(incoming()));
       allow update: if isWhitelisted() &&
         isValidId(reservationId) &&
@@ -433,10 +490,54 @@ service cloud.firestore {
         (isAdmin() || (resource != null && (existing().userUid == request.auth.uid || isFixedSlotOwnedBySignedInUser(reservationId))));
     }
 
-    // Global Settings (e.g. double_xp, system_status)
+    // Global Settings (e.g. double_xp, system_status, open_event_booking, schedule_visibility)
     match /settings/{settingId} {
       allow read: if isWhitelisted();
-      allow write: if isAdmin() && isValidId(settingId);
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        (settingId != 'open_event_booking' || isValidOpenEventBookingSettings(incoming()));
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Per-user daily slot quota registry (enforces 3/day cap for regular members during Open Event Mode)
+    match /user_daily_quotas/{quotaId} {
+      allow get: if isWhitelisted() &&
+        isValidId(quotaId) &&
+        (isAdmin() ||
+         (resource != null && existing().userUid == request.auth.uid) ||
+         quotaId.matches('^' + request.auth.uid + '_(wednesday|thursday|friday|saturday|sunday)$'));
+      allow list: if isWhitelisted() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isWhitelisted() &&
+        isValidId(quotaId) &&
+        isValidUserDailyQuota(incoming(), quotaId) &&
+        (isAdmin() ||
+         (isLeader() && isOwner(incoming().userUid)) ||
+         (isOwner(incoming().userUid) &&
+          incoming().slotIds.size() == 1 &&
+          isValidId(incoming().slotIds[0]) &&
+          existsAfter(/databases/$(database)/documents/reservations/$(incoming().slotIds[0])) &&
+          getAfter(/databases/$(database)/documents/reservations/$(incoming().slotIds[0])).data.userUid == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/reservations/$(incoming().slotIds[0])).data.day == incoming().day));
+      allow update: if isWhitelisted() &&
+        isValidId(quotaId) &&
+        isValidUserDailyQuota(incoming(), quotaId) &&
+        (isAdmin() ||
+         (isLeader() && isOwner(existing().userUid) && incoming().userUid == existing().userUid && incoming().day == existing().day) ||
+         (isOwner(existing().userUid) &&
+          incoming().userUid == existing().userUid &&
+          incoming().day == existing().day &&
+          (
+            (incoming().slotIds.size() <= 3 &&
+             incoming().slotIds.size() == existing().slotIds.size() + 1 &&
+             incoming().slotIds.hasAll(existing().slotIds)) ||
+            (incoming().slotIds.size() == existing().slotIds.size() - 1 &&
+             existing().slotIds.hasAll(incoming().slotIds) &&
+             'lastReleasedSlotId' in incoming() &&
+             incoming().lastReleasedSlotId in existing().slotIds &&
+             !(incoming().lastReleasedSlotId in incoming().slotIds) &&
+             !existsAfter(/databases/$(database)/documents/reservations/$(incoming().lastReleasedSlotId)))
+          )));
+      allow delete: if isAdmin() && isValidId(quotaId);
     }
 
     // Double XP Records (Admin-synced only)
