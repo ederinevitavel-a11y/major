@@ -5,10 +5,8 @@ import {
   NORMAL_RESPAWNS,
   NORMAL_TIME_SLOTS,
   THREE_HOUR_RESPAWNS,
-  THREE_HOUR_TIME_SLOTS,
   PLANILHADOS_RESPAWNS,
-  PLANILHADOS_SLOTS_MAP,
-  PLANILHADOS_SLOTS_BY_DAY,
+  getPlanilhadoAllTimeSlots,
   RANK_METADATA,
   getCanonicalPlayerName,
   doesSlotMatchAgenda,
@@ -47,8 +45,6 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  if (!isOpen) return null;
-
   // Selected User state
   const [selectedUserUid, setSelectedUserUid] = useState<string>(
     targetUser?.uid || usersList[0]?.uid || ''
@@ -62,7 +58,7 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
     } else if (!selectedUserUid && usersList.length > 0) {
       setSelectedUserUid(usersList[0].uid);
     }
-  }, [targetUser, usersList]);
+  }, [targetUser, usersList, selectedUserUid]);
 
   const activeUser = useMemo(() => {
     return usersList.find(u => u.uid === selectedUserUid) || targetUser || null;
@@ -73,10 +69,10 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
     const q = playerSearchQuery.toLowerCase();
     return usersList.filter(
       u =>
-        u.charName.toLowerCase().includes(q) ||
+        (u.charName || '').toLowerCase().includes(q) ||
         (u.guildName && u.guildName.toLowerCase().includes(q)) ||
         (u.vocation && u.vocation.toLowerCase().includes(q)) ||
-        u.rank.toLowerCase().includes(q)
+        (u.rank || '').toLowerCase().includes(q)
     );
   }, [usersList, playerSearchQuery]);
 
@@ -105,19 +101,15 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
 
   const activeRespawns = slotType === 'normal' ? normalRespawnsList : specialRespawnsList;
 
-  // Build time slots list
+  // Build time slots list (matching ScheduleGrid 1:1 for both normal and special respawns)
   const activeTimeSlots = useMemo(() => {
     if (slotType === 'normal') {
       return NORMAL_TIME_SLOTS;
     }
-    // Check if respawn has specific pre-configured slots in PLANILHADOS_SLOTS_BY_DAY or PLANILHADOS_SLOTS_MAP
-    const preconfigured =
-      PLANILHADOS_SLOTS_BY_DAY[selectedRespawn]?.[selectedDay] ||
-      PLANILHADOS_SLOTS_MAP[selectedRespawn];
-    if (preconfigured && preconfigured.length > 0) {
-      return preconfigured;
+    if (!selectedRespawn) {
+      return NORMAL_TIME_SLOTS;
     }
-    return THREE_HOUR_TIME_SLOTS.length > 0 ? THREE_HOUR_TIME_SLOTS : NORMAL_TIME_SLOTS;
+    return getPlanilhadoAllTimeSlots(selectedRespawn, selectedDay);
   }, [slotType, selectedRespawn, selectedDay]);
 
   // Set initial selected respawn and time slot when switching slot type or list
@@ -125,13 +117,13 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
     if (!activeRespawns.includes(selectedRespawn)) {
       setSelectedRespawn(activeRespawns[0] || '');
     }
-  }, [slotType, activeRespawns]);
+  }, [slotType, activeRespawns, selectedRespawn]);
 
   useEffect(() => {
     if (!activeTimeSlots.includes(selectedTimeSlot)) {
       setSelectedTimeSlot(activeTimeSlots[0] || '');
     }
-  }, [activeTimeSlots]);
+  }, [activeTimeSlots, selectedTimeSlot]);
 
   // Existing reservations belonging to this target user
   const userReservations = useMemo(() => {
@@ -196,9 +188,10 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
     setError(null);
 
     try {
-      const reservationId =
+      const reservationId = (
         currentSlotOccupant?.id ||
-        `${selectedDay}_${selectedRespawn.replace(/[^a-zA-Z0-9]/g, '-')}_${finalTimeSlot.replace(/[^a-zA-Z0-9]/g, '-')}`;
+        `${selectedDay}_${selectedRespawn.replace(/[^a-zA-Z0-9]/g, '-')}_${finalTimeSlot.replace(/[^a-zA-Z0-9]/g, '-')}`
+      ).slice(0, 128);
 
       const newReservation: Reservation = {
         id: reservationId,
@@ -240,6 +233,8 @@ export const AdminAssignModal: React.FC<AdminAssignModalProps> = ({
       setDeletingId(null);
     }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 overflow-y-auto">

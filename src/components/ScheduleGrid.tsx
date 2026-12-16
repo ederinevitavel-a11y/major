@@ -260,18 +260,21 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
   const customNormal = customRespawns.filter(c => c.type === 'normal').map(c => c.name);
   const custom3h = customRespawns.filter(c => c.type === '3h').map(c => c.name);
+  const allSpecialRespawns = Array.from(new Set([...PLANILHADOS_RESPAWNS, ...custom3h])).sort((a, b) =>
+    a.localeCompare(b)
+  );
 
   const activeRespawns = slotType === 'normal'
     ? Array.from(new Set([...NORMAL_RESPAWNS, ...customNormal])).sort((a, b) => a.localeCompare(b))
     : slotType === '3h'
     ? Array.from(new Set([...THREE_HOUR_RESPAWNS, ...custom3h])).sort((a, b) => a.localeCompare(b))
-    : PLANILHADOS_RESPAWNS;
+    : allSpecialRespawns;
 
   const activeTimeSlots = slotType === 'normal'
     ? NORMAL_TIME_SLOTS
     : slotType === '3h'
     ? THREE_HOUR_TIME_SLOTS
-    : Array.from(new Set(PLANILHADOS_RESPAWNS.flatMap(r => getPlanilhadoAllTimeSlots(r, selectedDay)))).sort((a, b) => parseDayStartTime(a) - parseDayStartTime(b));
+    : Array.from(new Set(allSpecialRespawns.flatMap(r => getPlanilhadoAllTimeSlots(r, selectedDay)))).sort((a, b) => parseDayStartTime(a) - parseDayStartTime(b));
 
   // Make sure activeSlotFilter is valid when slotType toggles
   useEffect(() => {
@@ -375,19 +378,15 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
 
   const handleCellClick = (respawn: string, time: string) => {
     const existing = getReservation(selectedDay, slotType, respawn, time);
-    const isOwner = checkIsOwner(existing);
-
-    if (!canBookRespawn && !existing) {
-      return;
-    }
-    if (!canBookRespawn && existing && !isOwner && !isAdmin) {
-      return;
-    }
+    const isSpecial =
+      slotType === 'planilhados' ||
+      isSpecialRespawn(respawn) ||
+      custom3h.some(c => normalizeRespawnName(c) === normalizeRespawnName(respawn));
 
     setModalData({
       isOpen: true,
       day: selectedDay,
-      slotType: existing?.slotType || (isSpecialRespawn(respawn) ? 'planilhados' : slotType),
+      slotType: existing?.slotType || (isSpecial ? 'planilhados' : slotType),
       respawnName: respawn,
       timeSlot: time,
       existingReservation: existing,
@@ -425,6 +424,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
               {safeVisibleDays.map(d => (
                 <button
                   key={d.key}
+                  type="button"
                   onClick={() => setSelectedDay(d.key)}
                   className={`flex flex-col sm:flex-row items-center justify-center sm:gap-1.5 min-h-[44px] sm:min-h-[34px] px-1.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                     selectedDay === d.key
@@ -442,6 +442,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
             {/* Category Switcher & Admin Reset Button */}
             <div className="grid grid-cols-2 sm:flex items-center gap-1.5 w-full sm:w-auto sm:flex-nowrap">
               <button
+                type="button"
                 onClick={() => setSlotType('normal')}
                 className={`flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[36px] px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
                   slotType === 'normal'
@@ -450,10 +451,11 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" />
-                <span>Normais ({NORMAL_RESPAWNS.length})</span>
+                <span>Normais ({NORMAL_RESPAWNS.length + customNormal.length})</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setSlotType('planilhados')}
                 className={`flex items-center justify-center gap-1.5 min-h-[42px] sm:min-h-[36px] px-2.5 sm:px-3 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer whitespace-nowrap ${
                   slotType === 'planilhados'
@@ -462,7 +464,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-                <span>Especiais ({PLANILHADOS_RESPAWNS.length})</span>
+                <span>Especiais ({allSpecialRespawns.length})</span>
               </button>
 
               {THREE_HOUR_RESPAWNS.length > 0 && (
@@ -695,6 +697,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                     return (
                       <button
                         key={time}
+                        type="button"
                         onClick={() => handleCellClick(respawn, time)}
                         title={
                           res
@@ -930,6 +933,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                           return (
                             <button
                               key={time}
+                              type="button"
                               onClick={() => handleCellClick(respawn, time)}
                               className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
                                 res
@@ -1010,6 +1014,7 @@ export const ScheduleGrid: React.FC<ScheduleGridProps> = ({
                                 return (
                                   <button
                                     key={time}
+                                    type="button"
                                     onClick={() => handleCellClick(respawn, time)}
                                     className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
                                       res

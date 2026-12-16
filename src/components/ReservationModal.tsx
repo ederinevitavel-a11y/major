@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Reservation, HuntDay, SlotType, UserProfile } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { setReservation, deleteReservation, addReleasedRespawn } from '../services/firestoreService';
@@ -68,6 +68,17 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     }
     return userProfile?.uid || usersList[0]?.uid || '';
   });
+  const selectableUsers = React.useMemo(() => {
+    const map = new Map<string, UserProfile>();
+    (usersList || []).forEach(u => {
+      if (u?.uid) map.set(u.uid, u);
+    });
+    if (userProfile?.uid && !map.has(userProfile.uid)) {
+      map.set(userProfile.uid, userProfile);
+    }
+    return Array.from(map.values());
+  }, [usersList, userProfile]);
+
   const [selectedPartyUids, setSelectedPartyUids] = useState<string[]>(
     existingReservation?.partyMemberUids || []
   );
@@ -75,6 +86,17 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectableUsers.length === 0) return;
+    if (!selectedUserUid || !selectableUsers.some(u => u.uid === selectedUserUid)) {
+      const preferred =
+        (userProfile?.uid && selectableUsers.some(u => u.uid === userProfile.uid) && userProfile.uid) ||
+        selectableUsers[0]?.uid ||
+        '';
+      if (preferred) setSelectedUserUid(preferred);
+    }
+  }, [selectableUsers, selectedUserUid, userProfile]);
 
   const isFixedExisting = Boolean(existingReservation?.userUid?.startsWith('fixed-'));
   const isOwner = Boolean(
@@ -231,7 +253,9 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
           setSubmitting(false);
           return;
         }
-        reservingUser = usersList.find(u => u.uid === selectedUserUid) || (selectedUserUid === userProfile?.uid ? userProfile : null);
+        reservingUser =
+          selectableUsers.find(u => u.uid === selectedUserUid) ||
+          (selectedUserUid === userProfile?.uid ? userProfile : null);
         if (!reservingUser) {
           throw new Error('Usuário selecionado inválido.');
         }
@@ -243,9 +267,10 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
         throw new Error('Usuário inválido para a reserva.');
       }
 
-      const reservationId =
+      const reservationId = (
         existingReservation?.id ||
-        `${day}_${respawnName.replace(/[^a-zA-Z0-9]/g, '-')}_${timeSlot.replace(/[^a-zA-Z0-9]/g, '-')}`;
+        `${day}_${respawnName.replace(/[^a-zA-Z0-9]/g, '-')}_${timeSlot.replace(/[^a-zA-Z0-9]/g, '-')}`
+      ).slice(0, 128);
 
       const isSameExistingOwner = Boolean(
         existingReservation && reservingUser.uid === existingReservation.userUid
@@ -345,8 +370,14 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">Respawn Selecionado</span>
             <span className="text-sm font-black text-slate-900 dark:text-white">{respawnName}</span>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase">
-            {slotType === '3h' ? '3 Horas' : 'Normal'}
+          <span
+            className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase ${
+              slotType === 'planilhados' || slotType === '3h'
+                ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                : 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300'
+            }`}
+          >
+            {slotType === 'planilhados' ? 'Especial' : slotType === '3h' ? '3 Horas' : 'Normal'}
           </span>
         </div>
 
@@ -459,12 +490,12 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                   }}
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2.5 text-sm sm:text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  {usersList
+                  {selectableUsers
                     .slice()
-                    .sort((a, b) => a.charName.localeCompare(b.charName))
+                    .sort((a, b) => (a.charName || '').localeCompare(b.charName || ''))
                     .map(u => (
                       <option key={u.uid} value={u.uid}>
-                        {u.charName} ({u.guildName}) • {u.rank}
+                        {u.charName || 'Sem Nome'} ({u.guildName || 'Guild'}) • {u.rank}
                       </option>
                     ))}
                 </select>
@@ -535,7 +566,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
 
                     return filtered
                       .slice()
-                      .sort((a, b) => a.charName.localeCompare(b.charName))
+                      .sort((a, b) => (a.charName || '').localeCompare(b.charName || ''))
                       .map(u => {
                         const isSelected = selectedPartyUids.includes(u.uid);
                         const rankMeta = RANK_METADATA[u.rank];
@@ -551,7 +582,7 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span className={`flex h-6 w-6 items-center justify-center rounded-md font-bold text-[10px] border shrink-0 ${rankMeta?.badgeClass || 'bg-slate-100 text-slate-800'}`}>
-                                {u.charName.slice(0, 2).toUpperCase()}
+                                {(u.charName || '?').slice(0, 2).toUpperCase()}
                               </span>
                               <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 {u.charName} <span className="text-[10px] text-slate-400 font-normal">({u.vocation || u.guildName})</span>

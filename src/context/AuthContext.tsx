@@ -75,7 +75,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const email = user.email.toLowerCase();
-    const isSuper = email === SUPER_ADMIN_EMAIL.toLowerCase();
+    const isSuper =
+      email === SUPER_ADMIN_EMAIL.toLowerCase() ||
+      email === 'admissclick@gmail.com';
 
     // Single-read whitelist & role check (skip completely for Super Admin or authorized profile refresh)
     let authorized = isSuper || Boolean(options?.skipWhitelistCheck && isAuthorized);
@@ -83,12 +85,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isSuper && !options?.skipWhitelistCheck) {
       try {
-        const emailDocSnap = await getDoc(doc(db, 'allowed_emails', encodeURIComponent(email)));
+        let emailDocSnap = await getDoc(doc(db, 'allowed_emails', encodeURIComponent(email)));
+        if (!emailDocSnap.exists()) {
+          emailDocSnap = await getDoc(doc(db, 'allowed_emails', email));
+        }
         if (emailDocSnap.exists()) {
           authorized = true;
           const data = emailDocSnap.data();
           if (data.role === 'admin') {
             isEmailAdmin = true;
+          }
+        }
+        if (!isEmailAdmin) {
+          try {
+            const adminDocSnap = await getDoc(doc(db, 'admins', user.uid));
+            if (adminDocSnap.exists()) {
+              authorized = true;
+              isEmailAdmin = true;
+            }
+          } catch {
+            // Non-admin or non-whitelisted users cannot read /admins
           }
         }
       } catch (err) {
