@@ -128,7 +128,7 @@ export const PLANILHADOS_RESPAWNS: string[] = [
 export const PLANILHADOS_SLOTS_MAP: Record<string, string[]> = {
   'Darklight Core': [],
   'Forgotten Crypt': ['04:00h – 07:30h', '21:00h – 23:30h'],
-  'Gloom Pillars': ['06:15h – 08:30h', '08:30h – 12:00h', '14:00h – 17:00h', '19:15h – 22:30h'],
+  'Gloom Pillars': ['06:15h – 08:30h', '08:30h – 12:00h', '14:00h – 17:00h', '17:00h – 19:15h', '19:15h – 22:30h'],
   'Jaded Roots': ['06:10h – 09:20h', '09:20h – 13:00h', '14:30h – 18:10h', '19:00h – 21:30h', '21:30h – 01:00h'],
   'Monster Graveyard Direita': [],
   'Monster Graveyard Esquerda': ['19:30h – 22:00h', '22:00h – 00:30h'],
@@ -359,7 +359,7 @@ export const SPECIAL_SCHEDULE_PLAYERS: SpecialPlayerRosterItem[] = [
   { charName: 'Metaleiro Veeloz', respawnsSummary: 'Gloom Pillars (19:15–22:30 Todos os dias)', suggestedRank: 'Leader' },
   { charName: 'Min ojo', respawnsSummary: 'Souls Thais (20:00–22:30 Todos os dias)', suggestedRank: 'Member' },
   { charName: 'Pari Suave', respawnsSummary: 'Monster Graveyard Esquerda (19:30–22:00 Todos os dias)', suggestedRank: 'Challenger' },
-  { charName: 'Ragha Healer', respawnsSummary: 'Gloom Pillars (08:30–12:00) e Jaded Roots (21:30–01:00)', suggestedRank: 'Leader' },
+  { charName: 'Ragha Healer', respawnsSummary: 'Gloom Pillars (08:30–12:00 Todos os dias, 17:00–19:15 Sáb/Dom) e Jaded Roots (21:30–01:00)', suggestedRank: 'Leader' },
   { charName: 'Serz', respawnsSummary: 'Jaded Roots (19:00–21:30 Todos os dias)', suggestedRank: 'Challenger' },
   { charName: 'Sihid Drakell', respawnsSummary: 'Red Gullet (05:00–08:00 Todos os dias)', suggestedRank: 'Leader' },
   { charName: 'Teko Brand', respawnsSummary: 'Jaded Roots (06:10–09:20 Todos os dias)', suggestedRank: 'Leader' },

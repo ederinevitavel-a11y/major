@@ -12,6 +12,7 @@ import {
   Check,
   UserCheck,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import {
   DAYS_CONFIG,
@@ -20,7 +21,7 @@ import {
   getCanonicalPlayerName,
 } from '../constants/guildData';
 import { useAuth } from '../context/AuthContext';
-import { claimReleasedRespawn } from '../services/firestoreService';
+import { claimReleasedRespawn, deleteReleasedRespawn } from '../services/firestoreService';
 
 interface ReleasedRespawnsTabProps {
   releasedList: ReleasedRespawn[];
@@ -441,6 +442,26 @@ export const ReleasedRespawnsTab: React.FC<ReleasedRespawnsTabProps> = ({
                       <Zap className="h-4 w-4" />
                       <span>Aceitar Respawn</span>
                     </button>
+
+                    {isAdmin && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await deleteReleasedRespawn(item.id);
+                            setClaimToast(`Respawn "${item.respawnName}" removido de Respaws Liberados.`);
+                            setTimeout(() => setClaimToast(null), 4000);
+                          } catch (err) {
+                            console.error(err);
+                            setClaimToast('Erro ao remover respawn liberado.');
+                            setTimeout(() => setClaimToast(null), 4000);
+                          }
+                        }}
+                        title="Excluir da aba Respaws Liberados (Apenas Admin)"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
 
                     <button
                       onClick={() => onNavigateToSchedule(item.day, item.respawnName)}

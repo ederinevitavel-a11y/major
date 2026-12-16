@@ -136,6 +136,16 @@ const FIXED_SCHEDULE_TEMPLATES: FixedScheduleTemplate[] = [
     userUid: 'fixed-raghahealer',
   },
   {
+    slug: 'gloompillars-raghahealer-wknd-1700',
+    respawnName: 'Gloom Pillars',
+    timeSlot: '17:00h – 19:15h',
+    exactTime: '17:00 – 19:15',
+    charName: 'Ragha Healer',
+    userRank: 'Leader',
+    userUid: 'fixed-raghahealer',
+    days: ['saturday', 'sunday'],
+  },
+  {
     slug: 'gloompillars-dhanaroeirax',
     respawnName: 'Gloom Pillars',
     timeSlot: '14:00h – 17:00h',
