@@ -9,6 +9,7 @@ import { ReleasedRespawnsTab } from './components/ReleasedRespawnsTab';
 import { QueroHuntTab } from './components/QueroHuntTab';
 import { FirstLoginModal } from './components/FirstLoginModal';
 import { ExportModal } from './components/ExportModal';
+import { SponsorAdCards } from './components/SponsorAdCards';
 import {
   subscribeToReservations,
   getAllUserProfiles,
@@ -26,11 +27,19 @@ import {
   subscribeToLfgPosts,
   subscribeToHiddenDays,
   subscribeToOpenEventBooking,
+  subscribeToSponsorAds,
+  DEFAULT_SPONSOR_ADS,
   reconcileFixedReservationsWithUsers,
 } from './services/firestoreService';
 import { fetchGuildMembers, fetchCharacter, mapTibiaRankToPriority, getExpFromLevel } from './services/tibiaDataService';
-import { DEFAULT_GUILDS, DAYS_CONFIG, getCanonicalPlayerName } from './constants/guildData';
-import { Reservation, UserProfile, CustomRespawn, ReleasedRespawn, HuntDay, LfgPost, MainTab } from './types';
+import {
+  DEFAULT_GUILDS,
+  DAYS_CONFIG,
+  getCanonicalPlayerName,
+  normalizeRespawnName,
+  normalizeSlotString,
+} from './constants/guildData';
+import { Reservation, UserProfile, CustomRespawn, ReleasedRespawn, HuntDay, LfgPost, MainTab, SponsorAdSlot } from './types';
 import {
   Sparkles,
   Lock,
@@ -60,6 +69,7 @@ const MainDashboard: React.FC = () => {
   const [lfgPosts, setLfgPosts] = useState<LfgPost[]>([]);
   const [hiddenDays, setHiddenDays] = useState<HuntDay[]>([]);
   const [openEventBookingEnabled, setOpenEventBookingEnabled] = useState<boolean>(false);
+  const [sponsorAds, setSponsorAds] = useState<SponsorAdSlot[]>(DEFAULT_SPONSOR_ADS);
   const [scheduleDay, setScheduleDay] = useState<HuntDay>(() => DAYS_CONFIG[0].key);
   const [scheduleSearch, setScheduleSearch] = useState<string>('');
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -89,6 +99,7 @@ const MainDashboard: React.FC = () => {
       setLfgPosts([]);
       setHiddenDays([]);
       setOpenEventBookingEnabled(false);
+      setSponsorAds(DEFAULT_SPONSOR_ADS);
       hasSyncedDirectoryRef.current = false;
       return;
     }
@@ -147,6 +158,12 @@ const MainDashboard: React.FC = () => {
       err => console.warn('Erro ao sincronizar Modo Evento Aberto:', err)
     );
 
+    // Real-time subscription to Top Sponsor Ad Cards (4 slots)
+    const unsubSponsorAds = subscribeToSponsorAds(
+      slots => setSponsorAds(slots),
+      err => console.warn('Erro ao sincronizar cards de anúncio:', err)
+    );
+
     return () => {
       unsubUsers();
       unsubCustom();
@@ -154,6 +171,7 @@ const MainDashboard: React.FC = () => {
       unsubLfg();
       unsubHiddenDays();
       unsubOpenEvent();
+      unsubSponsorAds();
     };
   }, [loading, currentUser, isAuthorized, isAdmin, needsCharacterLink, profileLoadError]);
 
@@ -341,9 +359,20 @@ const MainDashboard: React.FC = () => {
     const releasedFixedIdSet = new Set(
       releasedRespawns.map(rel => rel.claimReservationId || rel.id)
     );
+    const releasedSlotKeySet = new Set(
+      releasedRespawns.map(
+        rel =>
+          `${rel.day}__${normalizeRespawnName(rel.respawnName)}__${normalizeSlotString(rel.timeSlot)}`
+      )
+    );
 
     return reservations
-      .filter(r => !(r.id.startsWith('fixed-') && releasedFixedIdSet.has(r.id)))
+      .filter(r => {
+        if (!r.id.startsWith('fixed-')) return true;
+        if (releasedFixedIdSet.has(r.id)) return false;
+        const slotKey = `${r.day}__${normalizeRespawnName(r.respawnName)}__${normalizeSlotString(r.timeSlot)}`;
+        return !releasedSlotKeySet.has(slotKey);
+      })
       .map(r => {
       const isFixedSlot = Boolean(r.userUid?.startsWith('fixed-'));
       const matchedByUid = !isFixedSlot && r.userUid ? userByUid.get(r.userUid) : undefined;
@@ -629,6 +658,13 @@ const MainDashboard: React.FC = () => {
       />
 
       <main className="w-full max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-6 space-y-4 sm:space-y-5 overflow-x-hidden">
+        {/* Top 4 Sellable Sponsor / Ad Cards */}
+        <SponsorAdCards
+          slots={sponsorAds}
+          isAdmin={isAdmin}
+          updatedBy={currentUser.email || 'admin'}
+        />
+
         {/* KPI Stats overview */}
         <StatsCards
           reservations={visibleReservations}

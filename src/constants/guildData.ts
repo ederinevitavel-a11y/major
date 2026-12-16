@@ -137,10 +137,18 @@ export const PLANILHADOS_SLOTS_MAP: Record<string, string[]> = {
   'Soul Fear': ['17:50h – 21:00h'],
   'Souls Fire Raid': [],
   'Souls Thais': ['20:00h – 22:30h'],
-  'Sparkling Pools': ['06:00h – 09:00h'],
+  'Sparkling Pools': ['06:00h – 10:00h'],
 };
 
-export const PLANILHADOS_SLOTS_BY_DAY: Partial<Record<string, Partial<Record<HuntDay, string[]>>>> = {};
+export const PLANILHADOS_SLOTS_BY_DAY: Partial<Record<string, Partial<Record<HuntDay, string[]>>>> = {
+  'Soul Fear': {
+    wednesday: ['17:50h – 21:00h'],
+    thursday: ['17:50h – 21:00h'],
+    friday: ['17:50h – 21:00h'],
+    saturday: ['09:00h – 12:15h'],
+    sunday: ['09:00h – 12:15h'],
+  },
+};
 
 export const PLANILHADOS_COLOR_MAP: Record<string, { label: string; dotEmoji: string; badgeClass: string; borderClass: string; bgClass: string }> = {
   'Darklight Core': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
@@ -340,14 +348,14 @@ export function getCanonicalPlayerName(charName?: string): string {
 
 export const SPECIAL_SCHEDULE_PLAYERS: SpecialPlayerRosterItem[] = [
   { charName: 'Angry Bad', respawnsSummary: 'Forgotten Crypt (04:00–07:30 Todos os dias)', suggestedRank: 'Member' },
-  { charName: 'Arkelogon', respawnsSummary: 'Soul Fear (17:50–21:00 Todos os dias)', suggestedRank: 'Guardian' },
+  { charName: 'Arkelogon', respawnsSummary: 'Soul Fear (17:50–21:00 Qua/Qui/Sex, 09:00–12:15 Sáb/Dom)', suggestedRank: 'Guardian' },
   { charName: 'Cirokids', respawnsSummary: 'Jaded Roots (14:30–18:10) e Putrefactory (21:30–23:30)', suggestedRank: 'Leader' },
   { charName: 'Dhanaro Eirax', respawnsSummary: 'Gloom Pillars (14:00–17:00 Todos os dias)', suggestedRank: 'Member' },
   { charName: 'Dizqeo Terror', respawnsSummary: 'Monster Graveyard Esquerda (22:00–00:30 Todos os dias)', suggestedRank: 'Member' },
   { charName: 'Eder', respawnsSummary: 'Forgotten Crypt (21:00–23:30 Todos os dias)', suggestedRank: 'Challenger' },
   { charName: 'Joseph Implacavel', respawnsSummary: 'Jaded Roots (09:20–13:00 Todos os dias)', suggestedRank: 'Leader' },
   { charName: 'Lady Blackarrow', respawnsSummary: 'Gloom Pillars (06:15–08:30 Todos os dias)', suggestedRank: 'Guardian' },
-  { charName: 'Matshow Megalomaniaco', respawnsSummary: 'Sparkling Pools (06:00–09:00 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Matshow Megalomaniaco', respawnsSummary: 'Sparkling Pools (06:00–10:00 Todos os dias)', suggestedRank: 'Member' },
   { charName: 'Metaleiro Veeloz', respawnsSummary: 'Gloom Pillars (19:15–22:30 Todos os dias)', suggestedRank: 'Leader' },
   { charName: 'Min ojo', respawnsSummary: 'Souls Thais (20:00–22:30 Todos os dias)', suggestedRank: 'Member' },
   { charName: 'Pari Suave', respawnsSummary: 'Monster Graveyard Esquerda (19:30–22:00 Todos os dias)', suggestedRank: 'Challenger' },

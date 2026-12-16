@@ -25,6 +25,7 @@ interface FixedScheduleTemplate {
   charName: string;
   userRank: PriorityRank;
   userUid: string;
+  days?: HuntDay[];
 }
 
 const FIXED_SCHEDULE_TEMPLATES: FixedScheduleTemplate[] = [
@@ -177,8 +178,8 @@ const FIXED_SCHEDULE_TEMPLATES: FixedScheduleTemplate[] = [
   {
     slug: 'sparklingpools-matshow',
     respawnName: 'Sparkling Pools',
-    timeSlot: '06:00h – 09:00h',
-    exactTime: '06:00 – 09:00',
+    timeSlot: '06:00h – 10:00h',
+    exactTime: '06:00 – 10:00',
     charName: 'Matshow Megalomaniaco',
     userRank: 'Member',
     userUid: 'fixed-matshow',
@@ -204,6 +205,17 @@ const FIXED_SCHEDULE_TEMPLATES: FixedScheduleTemplate[] = [
     charName: 'Arkelogon',
     userRank: 'Guardian',
     userUid: 'fixed-arkelogon',
+    days: ['wednesday', 'thursday', 'friday'],
+  },
+  {
+    slug: 'soulfear-arkelogon-wknd',
+    respawnName: 'Soul Fear',
+    timeSlot: '09:00h – 12:15h',
+    exactTime: '09:00 – 12:15',
+    charName: 'Arkelogon',
+    userRank: 'Guardian',
+    userUid: 'fixed-arkelogon',
+    days: ['saturday', 'sunday'],
   },
 
   // Souls Thais
@@ -221,7 +233,7 @@ const FIXED_SCHEDULE_TEMPLATES: FixedScheduleTemplate[] = [
 const INITIAL_RESERVED_AT = new Date().toISOString();
 
 export const DEFAULT_FIXED_SCHEDULE: FixedScheduleItem[] = EVENT_DAYS.flatMap(day =>
-  FIXED_SCHEDULE_TEMPLATES.map(tpl => ({
+  FIXED_SCHEDULE_TEMPLATES.filter(tpl => !tpl.days || tpl.days.includes(day)).map(tpl => ({
     id: `fixed-dxp26-${tpl.slug}-${day}`,
     day,
     slotType: 'planilhados' as SlotType,

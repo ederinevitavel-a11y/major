@@ -32,6 +32,9 @@ import {
   SpecialRespawnsBackup,
   OpenEventBookingSettings,
   UserDailyQuota,
+  SponsorAdAccent,
+  SponsorAdSlot,
+  SponsorAdsSettings,
 } from '../types';
 import {
   SUPER_ADMIN_EMAIL,
@@ -1049,8 +1052,15 @@ export async function deleteReservation(
       hasOps = true;
     }
 
-    if (ownerUid && !ownerUid.startsWith('fixed-') && day) {
-      const quotaId = getDailyQuotaDocId(ownerUid, day);
+    const resolvedQuotaOwnerUid =
+      ownerUid && !ownerUid.startsWith('fixed-')
+        ? ownerUid
+        : options?.fallbackOwnerUid && !options.fallbackOwnerUid.startsWith('fixed-')
+        ? options.fallbackOwnerUid
+        : undefined;
+
+    if (resolvedQuotaOwnerUid && day) {
+      const quotaId = getDailyQuotaDocId(resolvedQuotaOwnerUid, day);
       const quotaRef = doc(db, 'user_daily_quotas', quotaId);
       const quotaSnap = await getDoc(quotaRef);
       if (quotaSnap.exists()) {
@@ -2488,3 +2498,167 @@ export async function resetAllSharedVisibility(): Promise<number> {
 
   return ops.length;
 }
+
+// ---- TOP SPONSOR / AD CARDS (4 SLOTS) ----
+const VALID_AD_ACCENTS: SponsorAdAccent[] = ['amber', 'blue', 'emerald', 'purple', 'rose'];
+
+export const DEFAULT_SPONSOR_ADS: SponsorAdSlot[] = [
+  {
+    id: 'ad-1',
+    slotNumber: 1,
+    status: 'available',
+    title: 'Espaço Anúncio #1',
+    subtitle: 'Divulgue sua loja, coins, stream ou serviço para a guild',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'amber',
+  },
+  {
+    id: 'ad-2',
+    slotNumber: 2,
+    status: 'available',
+    title: 'Espaço Anúncio #2',
+    subtitle: 'Destaque sua marca no topo de todas as abas do Major',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'blue',
+  },
+  {
+    id: 'ad-3',
+    slotNumber: 3,
+    status: 'available',
+    title: 'Espaço Anúncio #3',
+    subtitle: 'Visibilidade garantida para todos os jogadores da Double',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'emerald',
+  },
+  {
+    id: 'ad-4',
+    slotNumber: 4,
+    status: 'available',
+    title: 'Espaço Anúncio #4',
+    subtitle: 'Fale com a liderança para reservar este espaço',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'purple',
+  },
+];
+
+export function sanitizeSafeHttpUrl(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeSponsorSlots(rawSlots: unknown): SponsorAdSlot[] {
+  const inputList = Array.isArray(rawSlots) ? rawSlots : [];
+  return DEFAULT_SPONSOR_ADS.map((def, idx) => {
+    const candidate = inputList.find(
+      item =>
+        item &&
+        typeof item === 'object' &&
+        ((item as { id?: string }).id === def.id ||
+          (item as { slotNumber?: number }).slotNumber === def.slotNumber)
+    ) || inputList[idx];
+
+    if (!candidate || typeof candidate !== 'object') {
+      return def;
+    }
+
+    const c = candidate as Partial<SponsorAdSlot>;
+    const status = c.status === 'active' ? 'active' : 'available';
+    const accentColor = VALID_AD_ACCENTS.includes(c.accentColor as SponsorAdAccent)
+      ? (c.accentColor as SponsorAdAccent)
+      : def.accentColor;
+
+    const cleanText = (val: unknown, fallback: string, maxLen: number) => {
+      if (typeof val !== 'string') return fallback;
+      const trimmed = val.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+      return trimmed || fallback;
+    };
+
+    return {
+      id: def.id,
+      slotNumber: def.slotNumber,
+      status,
+      title: cleanText(c.title, def.title, 50),
+      subtitle: cleanText(c.subtitle, def.subtitle, 90),
+      badge: cleanText(c.badge, status === 'active' ? 'Patrocinador' : def.badge, 24),
+      ctaLabel: cleanText(c.ctaLabel, status === 'active' ? 'Acessar' : def.ctaLabel, 24),
+      linkUrl: sanitizeSafeHttpUrl(c.linkUrl),
+      imageUrl: sanitizeSafeHttpUrl(c.imageUrl),
+      accentColor,
+      updatedAt: typeof c.updatedAt === 'string' ? c.updatedAt.slice(0, 64) : undefined,
+    };
+  });
+}
+
+export function subscribeToSponsorAds(
+  callback: (slots: SponsorAdSlot[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'settings/sponsor_ads';
+  return onSnapshot(
+    doc(db, 'settings', 'sponsor_ads'),
+    snapshot => {
+      if (!snapshot.exists()) {
+        callback(DEFAULT_SPONSOR_ADS);
+        return;
+      }
+      const data = snapshot.data() as Partial<SponsorAdsSettings>;
+      callback(sanitizeSponsorSlots(data?.slots));
+    },
+    error => {
+      if (onError) onError(error);
+      console.warn(`Sponsor ads subscription error (${path}):`, error);
+      callback(DEFAULT_SPONSOR_ADS);
+    }
+  );
+}
+
+export async function saveSponsorAds(
+  slots: SponsorAdSlot[],
+  updatedBy?: string
+): Promise<void> {
+  const path = 'settings/sponsor_ads';
+  const nowIso = new Date().toISOString();
+  const sanitizedSlots = sanitizeSponsorSlots(slots).map(slot =>
+    cleanData({
+      ...slot,
+      updatedAt: slot.updatedAt || nowIso,
+    })
+  );
+
+  try {
+    await setDoc(
+      doc(db, 'settings', 'sponsor_ads'),
+      cleanData({
+        slots: sanitizedSlots,
+        updatedBy: (updatedBy || 'admin').trim().slice(0, 120) || 'admin',
+        updatedAt: nowIso,
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+    throw error;
+  }
+}
+

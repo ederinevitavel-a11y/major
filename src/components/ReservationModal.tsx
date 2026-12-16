@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Reservation, HuntDay, SlotType, UserProfile } from '../types';
 import { useAuth } from '../context/AuthContext';
-import { setReservation, deleteReservation } from '../services/firestoreService';
+import { setReservation, deleteReservation, addReleasedRespawn } from '../services/firestoreService';
 import {
   RANK_METADATA,
   OPEN_EVENT_MAX_SLOTS_PER_DAY,
@@ -150,10 +150,32 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
     if (!existingReservation) return;
     setIsDeleting(true);
     setError(null);
+    const resolvedOwnerUid =
+      existingReservation.userUid && !existingReservation.userUid.startsWith('fixed-')
+        ? existingReservation.userUid
+        : matchedOwnerProfile?.uid || currentUser?.uid;
+
     try {
+      if (openEventBookingEnabled) {
+        await addReleasedRespawn({
+          respawnName: existingReservation.respawnName,
+          timeSlot: existingReservation.timeSlot,
+          day: existingReservation.day,
+          slotType: existingReservation.slotType || slotType || 'normal',
+          charName: existingReservation.charName || userProfile?.charName || 'Membro',
+          userUid: isAdmin
+            ? resolvedOwnerUid || currentUser?.uid || ''
+            : currentUser?.uid || userProfile?.uid || '',
+          releasedAt: new Date().toISOString(),
+          ...(!existingReservation.id.startsWith('fixed-')
+            ? { claimReservationId: existingReservation.id }
+            : {}),
+        });
+      }
+
       await deleteReservation(existingReservation.id, {
         isAdmin,
-        fallbackOwnerUid: currentUser?.uid,
+        fallbackOwnerUid: resolvedOwnerUid || currentUser?.uid,
         fallbackDay: day,
       });
       onClose();
@@ -583,10 +605,14 @@ export const ReservationModal: React.FC<ReservationModalProps> = ({
                   onClick={handleDelete}
                   disabled={submitting || isDeleting}
                   className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] py-2.5 rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/30 text-xs font-bold transition-all cursor-pointer"
-                  title="Excluir marcação de respawn"
+                  title={
+                    openEventBookingEnabled
+                      ? 'Exclui a marcação e envia o horário para Respaws Liberados'
+                      : 'Excluir marcação de respawn'
+                  }
                 >
                   {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  <span>Excluir Marcação</span>
+                  <span>{openEventBookingEnabled ? 'Excluir e Liberar' : 'Excluir Marcação'}</span>
                 </button>
               ) : <div className="hidden sm:block" />}
 

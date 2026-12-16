@@ -527,9 +527,9 @@ export const QueroHuntTab: React.FC<QueroHuntTabProps> = ({
                     href={getWhatsAppLink(post)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-black shadow-md shadow-emerald-500/20 transition-all cursor-pointer whitespace-nowrap"
+                    className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-2xl border border-emerald-200 hover:border-emerald-300 dark:border-emerald-800/70 dark:hover:border-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 active:scale-[0.98] text-emerald-700 dark:text-emerald-300 text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap"
                   >
-                    <MessageCircle className="h-4 w-4 shrink-0 fill-current" />
+                    <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>Chamar no WhatsApp</span>
                   </a>
 
