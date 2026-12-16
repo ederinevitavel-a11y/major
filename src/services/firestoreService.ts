@@ -1201,6 +1201,7 @@ export async function sanitizeLegacyReservations(): Promise<number> {
           const timeSlot = String(data.timeSlot || '');
 
           const isOldWeekendSlot =
+            !d.id.startsWith('fixed-dxp26-') &&
             respawnName === 'gloom pillars' &&
             (day === 'saturday' || day === 'sunday') &&
             (timeSlot.includes('19:15') || timeSlot.includes('21:00'));

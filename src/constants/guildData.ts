@@ -71,6 +71,8 @@ export const NORMAL_RESPAWNS: string[] = [
   'Caminho Ferumbras',
   'Cobra Castelo',
   'Crystal Enigma',
+  'Darkfire Gorge East',
+  'Darkfire Gorge West',
   'DT -1',
   'DT -2',
   'Elfo de Fogo',
@@ -94,7 +96,6 @@ export const NORMAL_RESPAWNS: string[] = [
   'Podzilla Roothing -2',
   'Pumin -1 / -2',
   'Quaras Podzilla',
-  'Soul Fear',
   'Souls Earth',
   'Souls Energy',
   'True Asura',
@@ -117,33 +118,29 @@ export const PLANILHADOS_RESPAWNS: string[] = [
   'Putrefactory',
   'Radiant Ascendancy',
   'Radiant Skyhold',
+  'Red Gullet',
+  'Soul Fear',
   'Souls Fire Raid',
   'Souls Thais',
   'Sparkling Pools',
 ];
 
 export const PLANILHADOS_SLOTS_MAP: Record<string, string[]> = {
-  'Darklight Core': ['18:00h – 20:00h', '20:00h – 22:30h'],
-  'Forgotten Crypt': ['19:30h – 22:00h'],
-  'Gloom Pillars': ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '19:20h – 22:00h', '22:00h – 01:20h', '22:30h – 01:00h'],
-  'Jaded Roots': ['06:10h – 09:20h', '09:20h – 13:00h', '14:30h – 18:10h', '19:30h – 22:15h', '22:15h – 00:30h'],
-  'Monster Graveyard Direita': ['06:30h – 08:00h'],
-  'Monster Graveyard Esquerda': ['05:20h – 08:00h', '08:00h – 09:00h', '09:00h – 12:00h', '16:00h – 18:00h', '19:00h – 21:30h'],
-  'Putrefactory': ['06:00h – 09:00h', '09:00h – 12:15h', '17:50h – 21:00h', '21:30h – 01:00h'],
-  'Souls Fire Raid': ['13:00h – 14:00h', '23:00h – 01:30h'],
-  'Souls Thais': ['14:00h – 17:35h', '19:30h – 22:00h', '20:00h – 22:30h'],
-  'Sparkling Pools': ['06:20h – 09:00h'],
+  'Darklight Core': [],
+  'Forgotten Crypt': ['04:00h – 07:30h', '21:00h – 23:30h'],
+  'Gloom Pillars': ['06:15h – 08:30h', '08:30h – 12:00h', '14:00h – 17:00h', '19:15h – 22:30h'],
+  'Jaded Roots': ['06:10h – 09:20h', '09:20h – 13:00h', '14:30h – 18:10h', '19:00h – 21:30h', '21:30h – 01:00h'],
+  'Monster Graveyard Direita': [],
+  'Monster Graveyard Esquerda': ['19:30h – 22:00h', '22:00h – 00:30h'],
+  'Putrefactory': ['19:00h – 21:30h', '21:30h – 23:30h'],
+  'Red Gullet': ['05:00h – 08:00h'],
+  'Soul Fear': ['17:50h – 21:00h'],
+  'Souls Fire Raid': [],
+  'Souls Thais': ['20:00h – 22:30h'],
+  'Sparkling Pools': ['06:00h – 09:00h'],
 };
 
-export const PLANILHADOS_SLOTS_BY_DAY: Partial<Record<string, Partial<Record<HuntDay, string[]>>>> = {
-  'Gloom Pillars': {
-    wednesday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
-    thursday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
-    friday: ['06:15h – 08:30h', '08:30h – 12:00h', '19:15h – 22:30h', '22:30h – 01:00h'],
-    saturday: ['19:20h – 22:00h', '22:00h – 01:20h'],
-    sunday: ['19:20h – 22:00h', '22:00h – 01:20h'],
-  },
-};
+export const PLANILHADOS_SLOTS_BY_DAY: Partial<Record<string, Partial<Record<HuntDay, string[]>>>> = {};
 
 export const PLANILHADOS_COLOR_MAP: Record<string, { label: string; dotEmoji: string; badgeClass: string; borderClass: string; bgClass: string }> = {
   'Darklight Core': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
@@ -155,6 +152,8 @@ export const PLANILHADOS_COLOR_MAP: Record<string, { label: string; dotEmoji: st
   'Putrefactory': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
   'Radiant Ascendancy': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
   'Radiant Skyhold': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
+  'Red Gullet': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
+  'Soul Fear': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
   'Souls Fire Raid': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
   'Souls Thais': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
   'Sparkling Pools': { label: '', dotEmoji: '', badgeClass: '', borderClass: 'border-slate-200 dark:border-slate-800', bgClass: '' },
@@ -330,6 +329,7 @@ export interface SpecialPlayerRosterItem {
 
 export const CHARACTER_ALIASES: Record<string, string> = {
   'exalted ragha': 'Ragha Healer',
+  'joseph implacavel': 'Joseh Implacavel',
 };
 
 export function getCanonicalPlayerName(charName?: string): string {
@@ -339,28 +339,23 @@ export function getCanonicalPlayerName(charName?: string): string {
 }
 
 export const SPECIAL_SCHEDULE_PLAYERS: SpecialPlayerRosterItem[] = [
-  { charName: 'Arkelogon', respawnsSummary: 'Putrefactory (09:00–12:15 Sáb/Dom, 17:50–21:00 Sex)', suggestedRank: 'Guardian' },
-  { charName: 'Cirokids', respawnsSummary: 'Jaded Roots (14:30–18:10 Sex/Sáb/Dom, 22:15–00:30 Sex)', suggestedRank: 'Leader' },
-  { charName: 'Ekssiano', respawnsSummary: 'Monster Graveyard Esquerda (05:20–08:00 Sex/Sáb/Dom)', suggestedRank: 'Loyal' },
-  { charName: 'Exalted Ragha', playerOwner: 'Ragha Healer', respawnsSummary: 'Putrefactory (21:30–01:00 Sex/Sáb/Dom)', suggestedRank: 'Leader' },
-  { charName: 'Jackson Knight', respawnsSummary: 'Monster Graveyard Esquerda (09:00–12:00 Sex)', suggestedRank: 'Challenger' },
-  { charName: 'Joseh Implacavel', respawnsSummary: 'Jaded Roots (09:20–13:00 Sex/Sáb/Dom)', suggestedRank: 'Leader' },
-  { charName: 'Kokiris', respawnsSummary: 'Monster Graveyard Esquerda (08:00–09:00 Sex) e Direita (06:30–08:00 Sex)', suggestedRank: 'Guardian' },
-  { charName: 'Lady Blackarrow', respawnsSummary: 'Gloom Pillars (06:15–08:30 Sex)', suggestedRank: 'Guardian' },
-  { charName: 'Matshow Megalomaniaco', respawnsSummary: 'Sparkling Pools (06:20–09:00 Sex)', suggestedRank: 'Member' },
-  { charName: 'Mestre Nolol', respawnsSummary: 'Darklight Core (18:00–20:00 Sex/Sáb/Dom)', suggestedRank: 'Challenger' },
-  { charName: 'Metaleiro Veeloz', respawnsSummary: 'Gloom Pillars (19:15–22:30 Sex, 19:20–22:00 Sáb/Dom)', suggestedRank: 'Leader' },
-  { charName: 'Moonryel', respawnsSummary: 'Souls Fire Raid (13:00–14:00 e 23:00–01:30 Sex/Sáb/Dom)', suggestedRank: 'Member' },
-  { charName: 'Pari Suave', respawnsSummary: 'Darklight Core (20:00–22:30 Sex)', suggestedRank: 'Challenger' },
-  { charName: 'Prezord', respawnsSummary: 'Forgotten Crypt (19:30–22:00 Sex/Sáb/Dom)', suggestedRank: 'Beginner' },
-  { charName: 'Ragha Healer', respawnsSummary: 'Gloom Pillars (08:30–12:00 Sex) e Putrefactory (21:30–01:00 Sex/Sáb/Dom [Char: Exalted Ragha])', suggestedRank: 'Leader' },
-  { charName: 'Serz', respawnsSummary: 'Jaded Roots (19:30–22:15 Sex)', suggestedRank: 'Challenger' },
-  { charName: 'Shoxiez', respawnsSummary: 'Souls Thais (14:00–17:35 Sex/Sáb)', suggestedRank: 'Challenger' },
-  { charName: 'Sihid Drakell', respawnsSummary: 'Putrefactory (06:00–09:00 Sex/Sáb/Dom)', suggestedRank: 'Leader' },
-  { charName: 'Teko Brand', respawnsSummary: 'Jaded Roots (06:10–09:20 Sex/Sáb/Dom)', suggestedRank: 'Leader' },
-  { charName: 'Theresa Fisher', respawnsSummary: 'Souls Thais (19:30–22:00 Sex)', suggestedRank: 'Guardian' },
-  { charName: 'Urrk', respawnsSummary: 'Monster Graveyard Esquerda (16:00–18:00 Dom, 19:00–21:30 Sex)', suggestedRank: 'Challenger' },
-  { charName: 'Xbloodyx', respawnsSummary: 'Gloom Pillars (22:00–01:20 Sáb/Dom, 22:30–01:00 Sex)', suggestedRank: 'Leader' },
+  { charName: 'Angry Bad', respawnsSummary: 'Forgotten Crypt (04:00–07:30 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Arkelogon', respawnsSummary: 'Soul Fear (17:50–21:00 Todos os dias)', suggestedRank: 'Guardian' },
+  { charName: 'Cirokids', respawnsSummary: 'Jaded Roots (14:30–18:10) e Putrefactory (21:30–23:30)', suggestedRank: 'Leader' },
+  { charName: 'Dhanaro Eirax', respawnsSummary: 'Gloom Pillars (14:00–17:00 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Dizqeo Terror', respawnsSummary: 'Monster Graveyard Esquerda (22:00–00:30 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Eder', respawnsSummary: 'Forgotten Crypt (21:00–23:30 Todos os dias)', suggestedRank: 'Challenger' },
+  { charName: 'Joseph Implacavel', respawnsSummary: 'Jaded Roots (09:20–13:00 Todos os dias)', suggestedRank: 'Leader' },
+  { charName: 'Lady Blackarrow', respawnsSummary: 'Gloom Pillars (06:15–08:30 Todos os dias)', suggestedRank: 'Guardian' },
+  { charName: 'Matshow Megalomaniaco', respawnsSummary: 'Sparkling Pools (06:00–09:00 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Metaleiro Veeloz', respawnsSummary: 'Gloom Pillars (19:15–22:30 Todos os dias)', suggestedRank: 'Leader' },
+  { charName: 'Min ojo', respawnsSummary: 'Souls Thais (20:00–22:30 Todos os dias)', suggestedRank: 'Member' },
+  { charName: 'Pari Suave', respawnsSummary: 'Monster Graveyard Esquerda (19:30–22:00 Todos os dias)', suggestedRank: 'Challenger' },
+  { charName: 'Ragha Healer', respawnsSummary: 'Gloom Pillars (08:30–12:00) e Jaded Roots (21:30–01:00)', suggestedRank: 'Leader' },
+  { charName: 'Serz', respawnsSummary: 'Jaded Roots (19:00–21:30 Todos os dias)', suggestedRank: 'Challenger' },
+  { charName: 'Sihid Drakell', respawnsSummary: 'Red Gullet (05:00–08:00 Todos os dias)', suggestedRank: 'Leader' },
+  { charName: 'Teko Brand', respawnsSummary: 'Jaded Roots (06:10–09:20 Todos os dias)', suggestedRank: 'Leader' },
+  { charName: 'Urrk', respawnsSummary: 'Putrefactory (19:00–21:30 Todos os dias)', suggestedRank: 'Challenger' },
 ];
 
 export const normalizeRespawnName = (name?: string): string =>
