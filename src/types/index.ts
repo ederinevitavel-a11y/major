@@ -208,5 +208,27 @@ export interface UserDailyQuota {
   updatedAt: string;
 }
 
+export type SponsorAdAccent = 'amber' | 'blue' | 'emerald' | 'purple' | 'rose';
+
+export interface SponsorAdSlot {
+  id: 'ad-1' | 'ad-2' | 'ad-3' | 'ad-4' | 'ad-5' | 'ad-6' | 'ad-7' | 'ad-8';
+  slotNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  status: 'available' | 'active';
+  title: string;
+  subtitle: string;
+  badge: string;
+  ctaLabel: string;
+  linkUrl?: string;
+  imageUrl?: string;
+  accentColor: SponsorAdAccent;
+  updatedAt?: string;
+}
+
+export interface SponsorAdsSettings {
+  slots: SponsorAdSlot[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
 export type MainTab = 'schedule' | 'lfg' | 'released' | 'my-schedule' | 'members' | 'settings';
 

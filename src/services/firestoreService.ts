@@ -24,6 +24,7 @@ import {
   UserProfile,
   MemberDirectoryProfile,
   HuntDay,
+  PriorityRank,
   DoubleXpSettings,
   DoubleXpRecord,
   CustomRespawn,
@@ -45,6 +46,8 @@ import {
   resolveAgendaCanonicalReservation,
   getReservationDedupeKey,
   getCanonicalPlayerName,
+  normalizeRespawnName,
+  normalizeSlotString,
 } from '../constants/guildData';
 import { DEFAULT_FIXED_SCHEDULE } from '../constants/defaultSchedule';
 
@@ -536,11 +539,7 @@ export function subscribeToReservations(
         if (s.slotType === 'normal') return false;
         if ((s.timeSlot || '').includes('20:40')) return false;
       }
-      if (cleanRespawn === 'gloom pillars' && (s.day === 'saturday' || s.day === 'sunday')) {
-        if ((s.timeSlot || '').includes('19:15') || (s.timeSlot || '').includes('21:00')) {
-          return false;
-        }
-      }
+      if (s.id.startsWith('fixed-b3-') || s.id.startsWith('fixed-xbloodyx')) return false;
       return true;
     });
 
@@ -1214,7 +1213,7 @@ export async function sanitizeLegacyReservations(): Promise<number> {
             !d.id.startsWith('fixed-dxp26-') &&
             respawnName === 'gloom pillars' &&
             (day === 'saturday' || day === 'sunday') &&
-            (timeSlot.includes('19:15') || timeSlot.includes('21:00'));
+            (d.id.startsWith('fixed-b3-') || d.id.includes('xbloodyx'));
 
           if (isOldWeekendSlot) {
             gloomV3Batch.delete(d.ref);
@@ -1249,6 +1248,114 @@ export async function sanitizeLegacyReservations(): Promise<number> {
     }
   } catch (gloomErr) {
     console.warn('Automatic Gloom Pillars Sat/Sun migration notice:', gloomErr);
+  }
+
+  // Ensure Gloom Pillars 17:00h – 19:15h for Saturday and Sunday is set and active for Ragha Healer
+  try {
+    const gloomRaghaKey = 'major_gloom_ragha_1700_v1';
+    if (sessionStorage.getItem(gloomRaghaKey) !== '1') {
+      const raghaMarkerRef = doc(db, 'settings', 'gloom_ragha_wknd_1700');
+      const raghaMarkerSnap = await getDoc(raghaMarkerRef);
+      if (!raghaMarkerSnap.exists()) {
+        const repairBatch = writeBatch(db);
+        const nowIso = new Date().toISOString();
+
+        // 1. Clear any deleted_fixed_reservations entries for these IDs
+        repairBatch.set(
+          doc(db, 'settings', 'deleted_fixed_reservations'),
+          {
+            ids: arrayRemove(
+              'fixed-dxp26-gloompillars-raghahealer-wknd-1700-saturday',
+              'fixed-dxp26-gloompillars-raghahealer-wknd-1700-sunday',
+              'saturday_Gloom-Pillars_17-00h-19-15h',
+              'sunday_Gloom-Pillars_17-00h-19-15h'
+            ),
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+
+        // 2. Clear any lingering released_respawns docs for this slot
+        const relSnap = await getDocs(collection(db, 'released_respawns'));
+        for (const relDoc of relSnap.docs) {
+          const rData = relDoc.data();
+          if (
+            (rData.day === 'saturday' || rData.day === 'sunday') &&
+            normalizeRespawnName(rData.respawnName) === 'gloom pillars' &&
+            normalizeSlotString(rData.timeSlot).includes('17:00')
+          ) {
+            repairBatch.delete(relDoc.ref);
+          }
+        }
+
+        // 3. Find Ragha Healer user UID if already registered in /users or /member_directory
+        let resolvedRaghaUid = 'fixed-raghahealer';
+        let resolvedRaghaRank: PriorityRank = 'Leader';
+        try {
+          const usersSnap = await getDocs(collection(db, 'users'));
+          for (const uDoc of usersSnap.docs) {
+            const uData = uDoc.data();
+            const uClean = (uData.charName || '').trim().toLowerCase();
+            const uCanon = getCanonicalPlayerName(uData.charName).toLowerCase();
+            if (uClean === 'ragha healer' || uCanon === 'ragha healer') {
+              resolvedRaghaUid = uDoc.id;
+              resolvedRaghaRank = (uData.rank as PriorityRank) || 'Leader';
+              break;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        // 4. Set public and private reservation documents for Saturday and Sunday
+        const weekendDays: HuntDay[] = ['saturday', 'sunday'];
+        for (const wDay of weekendDays) {
+          const resId = `fixed-dxp26-gloompillars-raghahealer-wknd-1700-${wDay}`;
+          const publicDocRef = doc(db, 'reservations', resId);
+          const detailDocRef = doc(db, 'reservation_details', resId);
+
+          repairBatch.set(publicDocRef, cleanData({
+            id: resId,
+            day: wDay,
+            slotType: 'planilhados',
+            timeSlot: '17:00h – 19:15h',
+            respawnName: 'Gloom Pillars',
+            userUid: resolvedRaghaUid,
+            isOccupied: true,
+            isPublicVisibility: false,
+            partyMemberUids: [],
+            reservedAt: nowIso,
+          }));
+
+          repairBatch.set(detailDocRef, cleanData({
+            id: resId,
+            charName: 'Ragha Healer',
+            userUid: resolvedRaghaUid,
+            userRank: resolvedRaghaRank,
+            partyMembers: '',
+            partyMemberUids: [],
+            sharedViewerUids: [],
+            isPublicVisibility: false,
+            notes: 'Horário Planilhado: 17:00 – 19:15',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          }));
+        }
+
+        repairBatch.set(raghaMarkerRef, {
+          appliedAt: nowIso,
+          assignedTo: 'Ragha Healer',
+          respawnName: 'Gloom Pillars',
+          timeSlot: '17:00h – 19:15h',
+        });
+
+        await repairBatch.commit();
+        totalFixed += 2;
+      }
+      sessionStorage.setItem(gloomRaghaKey, '1');
+    }
+  } catch (raghaSyncErr) {
+    console.warn('Notice syncing Gloom Pillars for Ragha Healer:', raghaSyncErr);
   }
 
   const sessionKey = 'major_legacy_sanitized_v2';
@@ -2499,7 +2606,7 @@ export async function resetAllSharedVisibility(): Promise<number> {
   return ops.length;
 }
 
-// ---- TOP SPONSOR / AD CARDS (4 SLOTS) ----
+// ---- TOP SPONSOR / AD CARDS (8 SLOTS) ----
 const VALID_AD_ACCENTS: SponsorAdAccent[] = ['amber', 'blue', 'emerald', 'purple', 'rose'];
 
 export const DEFAULT_SPONSOR_ADS: SponsorAdSlot[] = [
@@ -2550,6 +2657,54 @@ export const DEFAULT_SPONSOR_ADS: SponsorAdSlot[] = [
     linkUrl: '',
     imageUrl: '',
     accentColor: 'purple',
+  },
+  {
+    id: 'ad-5',
+    slotNumber: 5,
+    status: 'available',
+    title: 'Espaço Anúncio #5',
+    subtitle: 'Divulgue sua loja, coins, stream ou serviço para a guild',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'rose',
+  },
+  {
+    id: 'ad-6',
+    slotNumber: 6,
+    status: 'available',
+    title: 'Espaço Anúncio #6',
+    subtitle: 'Destaque sua marca no topo de todas as abas do Major',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'amber',
+  },
+  {
+    id: 'ad-7',
+    slotNumber: 7,
+    status: 'available',
+    title: 'Espaço Anúncio #7',
+    subtitle: 'Visibilidade garantida para todos os jogadores da Double',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'blue',
+  },
+  {
+    id: 'ad-8',
+    slotNumber: 8,
+    status: 'available',
+    title: 'Espaço Anúncio #8',
+    subtitle: 'Fale com a liderança para reservar este espaço',
+    badge: 'Disponível',
+    ctaLabel: 'Anunciar aqui',
+    linkUrl: '',
+    imageUrl: '',
+    accentColor: 'emerald',
   },
 ];
 

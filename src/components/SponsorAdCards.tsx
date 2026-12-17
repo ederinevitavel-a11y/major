@@ -121,7 +121,8 @@ export const SponsorAdCards: React.FC<SponsorAdCardsProps> = ({
   isAdmin,
   updatedBy,
 }) => {
-  const displaySlots = slots.length === 4 ? slots : DEFAULT_SPONSOR_ADS;
+  const displaySlots =
+    slots.length === DEFAULT_SPONSOR_ADS.length ? slots : DEFAULT_SPONSOR_ADS;
   const [editingSlot, setEditingSlot] = useState<SponsorAdSlot | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -235,7 +236,7 @@ export const SponsorAdCards: React.FC<SponsorAdCardsProps> = ({
         </div>
       </div>
 
-      {/* 4 Sponsor Cards Strip: full-width 1-col on mobile for readable names, 2x2 on tablet, 4-col on desktop */}
+      {/* 8 Sponsor Cards Grid: full-width 1-col on mobile, 2-col on tablet, 4-col (2 rows of 4) on desktop */}
       <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {displaySlots.map(slot => {
           const accent = ACCENT_STYLES[slot.accentColor] || ACCENT_STYLES.amber;
