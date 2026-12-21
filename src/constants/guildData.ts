@@ -400,7 +400,7 @@ export const doesSlotMatchAgenda = (
   const rNorm = normalizeRespawnName(res.respawnName);
   const tNorm = normalizeRespawnName(targetRespawn);
   if (!rNorm || !tNorm) return false;
-  if (rNorm !== tNorm && !rNorm.includes(tNorm) && !tNorm.includes(rNorm)) {
+  if (rNorm !== tNorm) {
     return false;
   }
 

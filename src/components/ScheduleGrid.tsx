@@ -55,7 +55,7 @@ const doesReservationMatchExactSlot = (r: Reservation, targetRespawn: string, ta
   // 1. Respawn match
   const rNorm = normalizeRespawnName(r.respawnName);
   const targetNorm = normalizeRespawnName(targetRespawn);
-  if (rNorm !== targetNorm && !rNorm.includes(targetNorm) && !targetNorm.includes(rNorm)) {
+  if (!rNorm || !targetNorm || rNorm !== targetNorm) {
     return false;
   }
 
@@ -93,7 +93,7 @@ const doesReservationMatchSlot = (r: Reservation, targetRespawn: string, targetT
   // 1. Respawn match
   const rNorm = normalizeRespawnName(r.respawnName);
   const targetNorm = normalizeRespawnName(targetRespawn);
-  if (rNorm !== targetNorm && !rNorm.includes(targetNorm) && !targetNorm.includes(rNorm)) {
+  if (!rNorm || !targetNorm || rNorm !== targetNorm) {
     return false;
   }
 
